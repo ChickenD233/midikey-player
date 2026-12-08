@@ -309,6 +309,28 @@ public sealed class KeymapProfile
         };
     }
 
+    private static KeymapProfile BuildXingbu()
+    {
+        var keys = new List<KeyBinding>();
+        string[] rowKeys = { "A", "S", "D", "F", "J", "K", "L" };
+        int[] offsets = { 0, 2, 4, 5, 7, 9, 11 };
+        for (int c = 0; c < rowKeys.Length; c++)
+            keys.Add(new KeyBinding { Key = rowKeys[c], Offset = offsets[c], Row = 0 });
+
+        return new KeymapProfile
+        {
+            Version = CurrentVersion,
+            Description = "星布谷地键位（7 键）：A S D F J K L 是中音 do re mi fa sol la si，只有自然音。能弹 1 到 7",
+            BaseNote = 60,
+            Keys = keys,
+            ModifiersEnabled = false,
+            OctaveUp = null,
+            OctaveDown = null,
+            Sharp = null,
+            Flat = null,
+        };
+    }
+
     internal static KeymapProfile BuildXindongV1117()
     {
         var keys = new List<KeyBinding>();
@@ -426,6 +448,7 @@ public sealed class KeymapProfile
             Preset(BuildRobloxPiano(), "Roblox 钢琴键位"),       
             Preset(BuildFf14Piano(), "FF14 钢琴键位"),           
             Preset(BuildXindong(), "心动小镇"),                  
+            Preset(BuildXingbu(), "星布谷地键位"),
         };
         if (!string.Equals(list[0].Name, DefaultName, StringComparison.Ordinal))
             LogFile.Append($"[键位] 默认方案名是「{list[0].Name}」，与常量「{DefaultName}」不同，请同步。");

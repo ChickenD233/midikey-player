@@ -60,6 +60,7 @@ internal static partial class GameSelfTest
             TestRobloxPiano();
             TestFf14Piano();
             TestXindong();
+            TestXingbu();
             TestLegacyCopyMigration();
             TestLegacyCopyRewrite();
             TestChordScheduling();
@@ -423,6 +424,49 @@ internal static partial class GameSelfTest
                 && round.Keys[i].Row == p.Keys[i].Row
                 && round.Keys[i].Shift == p.Keys[i].Shift;
         Check("心动小镇：方案 JSON 往返后 37 条键位一字不差", same,
+              same ? "" : $"原 {p.Keys.Count} 条 / 回读 {round.Keys.Count} 条");
+    }
+
+    private static void TestXingbu()
+    {
+        var p = KeymapProfile.PresetByName("星布谷地键位");
+        Check("星布谷地：7 条键位、功能键全关、不用 Shift",
+              p != null && p.Keys.Count == 7 && p.Keys.Count(k => k.Shift) == 0
+              && !p.ModifiersEnabled && p.Sharp == null && p.OctaveUp == null
+              && p.OctaveDown == null && p.Flat == null && !p.HasSelfShiftKeys,
+              p == null ? "取不到" : $"键 {p.Keys.Count} 条（带 Shift {p.Keys.Count(k => k.Shift)} 条）"
+                                      + $"；开关={p.ModifiersEnabled} Sharp=「{p.Sharp}」");
+        if (p == null) return;
+
+        var table = new (string Key, int Pitch)[]
+        {
+            ("A", 60), ("S", 62), ("D", 64), ("F", 65), ("J", 67), ("K", 69), ("L", 71),
+        };
+        string bad = "";
+        foreach (var (key, pitch) in table)
+            if (!p.TryKeyOfPitch(pitch, out string got, out _, out bool sharp, out bool flat, out _)
+                || got != key || sharp || flat)
+                bad += $"{pitch}→「{got}」(升={sharp} 降={flat}) 应为「{key}」 ";
+        Check("星布谷地：7 个音逐个对上键名", bad.Length == 0, bad);
+
+        bool noSharp = !p.TryKeyOfPitch(61, out _, out _, out _, out _, out _);
+        Check("星布谷地：升半音没有键，61 不弹", noSharp, noSharp ? "" : "61 也被映射成了一根键");
+
+        Check("星布谷地：音域 60..71（C4..B4，中音 do 到 si）",
+              p.ResolveMinNote() == 60 && p.ResolveMaxNote() == 71,
+              $"实际 {p.ResolveMinNote()}..{p.ResolveMaxNote()}");
+
+        Check("星布谷地：演奏时不按任何修饰键", p.SharpKeyToHold == null,
+              $"SharpKeyToHold=「{p.SharpKeyToHold}」");
+
+        var round = KeymapProfile.FromJson(p.ToJson());
+        bool same = round.Keys.Count == p.Keys.Count;
+        for (int i = 0; same && i < p.Keys.Count; i++)
+            same = round.Keys[i].Key == p.Keys[i].Key
+                && round.Keys[i].Offset == p.Keys[i].Offset
+                && round.Keys[i].Row == p.Keys[i].Row
+                && round.Keys[i].Shift == p.Keys[i].Shift;
+        Check("星布谷地：方案 JSON 往返后 7 条键位一字不差", same,
               same ? "" : $"原 {p.Keys.Count} 条 / 回读 {round.Keys.Count} 条");
     }
 
