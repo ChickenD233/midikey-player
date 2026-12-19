@@ -112,7 +112,7 @@ public sealed class AppConfig
     private static string LocalAppData =>
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
 
-    private static string DirPath => Path.Combine(LocalAppData, "MidiKeyPlayer");
+    private static string DirPath => AppPaths.DataDir;
 
     private static string FilePath => Path.Combine(DirPath, "settings.json");
 
@@ -267,8 +267,7 @@ public static class LogFile
     private static readonly object Gate = new();
     private const long MaxBytes = 2 * 1024 * 1024;
 
-    private static string DirPath =>
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MidiKeyPlayer");
+    private static string DirPath => AppPaths.DataDir;
 
     private static string FilePath => Path.Combine(DirPath, "play.log");
 

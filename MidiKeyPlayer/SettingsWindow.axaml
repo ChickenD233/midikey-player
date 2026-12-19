@@ -376,6 +376,108 @@
               </StackPanel>
             </Border>
 
+            <Border Classes="card" x:Name="SyncScheduleCard">
+              <StackPanel Spacing="7">
+                <TextBlock Text="定时同演（不用开房）" Classes="label"
+                           FontSize="{DynamicResource FontTitle}" FontWeight="SemiBold"/>
+                <TextBlock TextWrapping="Wrap" LineHeight="18" FontSize="{DynamicResource FontSmall}"
+                           Text="不用开房，也不用中转站。每人先导入同一首 MIDI。定好时间，把同演串发给朋友。到点后，粘上同演串的人会一起开始。"/>
+
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <TextBlock Text="开始时间" Classes="label" FontSize="{DynamicResource FontSmall}"
+                             VerticalAlignment="Center" Width="64"/>
+                  <DatePicker x:Name="DtpSchedDate" Width="150"
+                              YearFormat="yyyy" MonthFormat="MM" DayFormat="dd"
+                              FontSize="{DynamicResource FontSmall}"
+                              ToolTip.Tip="本地日期"/>
+                  <TimePicker x:Name="TpSchedTime" Width="120"
+                              ClockIdentifier="24HourClock" UseSeconds="False"
+                              FontSize="{DynamicResource FontSmall}"
+                              ToolTip.Tip="本地时间（24 小时制）"/>
+                  <TextBlock Text="（本机本地时间）" Classes="caption" VerticalAlignment="Center"
+                             FontSize="{DynamicResource FontMicro}"/>
+                </StackPanel>
+
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <Button x:Name="BtnSchedGenerate" Content="生成同演串并待命" Classes="accent"
+                          FontSize="{DynamicResource FontSmall}" Padding="14,5"
+                          Click="SchedGenerate_Click"
+                          ToolTip.Tip="用当前曲目、当前起步进度与速度生成同演串，并让本机待命"/>
+                  <Button x:Name="BtnSchedCopy" Content="复制同演串" Classes="secondary"
+                          FontSize="{DynamicResource FontMicro}" Padding="10,4"
+                          Click="SchedCopy_Click"
+                          ToolTip.Tip="把同演串发给朋友"/>
+                  <TextBlock x:Name="TxtSchedHint" Classes="caption" VerticalAlignment="Center"
+                             FontSize="{DynamicResource FontMicro}" TextWrapping="Wrap"/>
+                </StackPanel>
+
+                <TextBox x:Name="TxtSchedPlan" FontSize="{DynamicResource FontMicro}"
+                         IsReadOnly="True" TextWrapping="Wrap" AcceptsReturn="False"
+                         Watermark="同演串会显示在这里。复制了发给朋友就行。"
+                         MaxHeight="54"/>
+
+                <Border BorderBrush="{DynamicResource BrushBorder}" BorderThickness="0,1,0,0"
+                        Margin="0,2,0,0" Padding="0,8,0,0">
+                  <StackPanel Spacing="6">
+                    <TextBlock Text="加入别人的定时同演" Classes="label" FontSize="{DynamicResource FontSmall}"/>
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                      <TextBox x:Name="TxtSchedInvite" Width="500" FontSize="{DynamicResource FontSmall}"
+                               AcceptsReturn="False" TextWrapping="NoWrap"
+                               Watermark="把朋友发来的同演串粘在这里"
+                               ToolTip.Tip="以 mkps:// 开头的一整行"/>
+                      <Button x:Name="BtnSchedJoin" Content="加入并待命" Classes="secondary"
+                              FontSize="{DynamicResource FontSmall}" Padding="14,5"
+                              Click="SchedJoin_Click"/>
+                    </StackPanel>
+                  </StackPanel>
+                </Border>
+
+                <Border x:Name="SchedArmedPanel" IsVisible="False"
+                        BorderBrush="{DynamicResource BrushBorder}" BorderThickness="0,1,0,0"
+                        Padding="0,8,0,0">
+                  <StackPanel Spacing="6">
+                    <TextBlock x:Name="TxtSchedStatus" FontSize="{DynamicResource FontSmall}"
+                               Classes="value" TextWrapping="Wrap"/>
+                    <TextBlock x:Name="TxtSchedCalib" FontSize="{DynamicResource FontMicro}"
+                               Classes="caption" TextWrapping="Wrap"/>
+                    <TextBlock x:Name="TxtSchedWarn" FontSize="{DynamicResource FontMicro}"
+                               Classes="caption" TextWrapping="Wrap"/>
+                    <StackPanel Spacing="2">
+                      <TextBlock Text="我的声部" Classes="label" FontSize="{DynamicResource FontSmall}"/>
+                      <ItemsControl x:Name="SchedVoiceList">
+                        <ItemsControl.ItemsPanel>
+                          <ItemsPanelTemplate>
+                            <WrapPanel/>
+                          </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate>
+                            <CheckBox IsChecked="{Binding IsMine}" Content="{Binding Label}"
+                                      FontSize="{DynamicResource FontSmall}"
+                                      Click="SchedVoiceToggle_Click"
+                                      ToolTip.Tip="{Binding Tip}"/>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                      <TextBlock Text="我的移调" Classes="label" FontSize="{DynamicResource FontSmall}"
+                                 VerticalAlignment="Center" Width="64"/>
+                      <Slider x:Name="SliderSchedTranspose" Minimum="-24" Maximum="24"
+                              TickFrequency="1" IsSnapToTickEnabled="True" Width="260"
+                              ValueChanged="SchedTranspose_Changed"
+                              ToolTip.Tip="半音。每个人各管各的"/>
+                      <TextBlock x:Name="TxtSchedTranspose" Classes="value"
+                                 FontSize="{DynamicResource FontSmall}" VerticalAlignment="Center" Width="40"/>
+                      <Button x:Name="BtnSchedCancel" Content="取消定时同演" Classes="secondary"
+                              FontSize="{DynamicResource FontMicro}" Padding="10,4"
+                              Click="SchedCancel_Click"/>
+                    </StackPanel>
+                  </StackPanel>
+                </Border>
+              </StackPanel>
+            </Border>
+
             <Border Classes="card" x:Name="SyncConnectCard">
               <StackPanel Spacing="8">
                 <TextBlock Text="连接" Classes="sectionLabel" FontWeight="SemiBold"

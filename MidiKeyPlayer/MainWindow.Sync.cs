@@ -85,6 +85,16 @@ public partial class MainWindow
     internal void PrepareSyncTracksForSettings()
     {
         if (_tracks.Count == 0) return;
+        bool already = _mixOrder.Count == _tracks.Count;
+        if (already)
+        {
+            for (int i = 0; i < _tracks.Count; i++)
+            {
+                if (!ReferenceEquals(_mixOrder[i], _tracks[i])) { already = false; break; }
+            }
+        }
+        if (already) return;
+
         foreach (var row in _tracks) row.IsMix = true;
         _mixOrder.Clear();
         foreach (var row in _tracks) _mixOrder.Add(row);
@@ -108,45 +118,56 @@ public partial class MainWindow
         _syncLeadTimer = null;
     }
 
-    internal void StartSyncPlaybackForSettings(double positionSec, int leadInMs = 0)
+    internal void StartSyncPlaybackForSettings(double positionSec, int leadInMs = 0, Action<string>? onFail = null)
     {
         if (_engine is { IsRunning: true, IsPaused: true })
         {
-            if (leadInMs > 0) WaitThenStartSync(positionSec, leadInMs, resume: true);
+            if (leadInMs > 0) WaitThenStartSync(positionSec, leadInMs, resume: true, onFail);
             else ResumeSyncPlaybackForSettings();
             return;
         }
         if (_engine is { IsRunning: true }) return;   
 
-        if (leadInMs > 0) WaitThenStartSync(positionSec, leadInMs, resume: false);
-        else StartSyncPlaybackCore(positionSec);
+        if (leadInMs > 0) WaitThenStartSync(positionSec, leadInMs, resume: false, onFail);
+        else StartSyncPlaybackCore(positionSec, onFail);
     }
 
-    private void WaitThenStartSync(double positionSec, int leadInMs, bool resume)
+    private void WaitThenStartSync(double positionSec, int leadInMs, bool resume, Action<string>? onFail = null)
     {
         CancelSyncLeadIn();
         double sec = leadInMs / 1000.0;
-        InsertLog($"远程同演：{sec:F1} 秒后开始（等全场落在同一拍上）。");
+        string label = _schedulePlaybackStarted ? "定时同演" : "远程同演";
+        InsertLog($"{label}：{sec:F1} 秒后开始（等全场落在同一拍上）。");
         LblStatus.Foreground = WarningBrush;
-        LblStatus.Text = $"远程同演：{sec:F1} 秒后开始…";
+        LblStatus.Text = $"{label}：{sec:F1} 秒后开始…";
 
         _syncLeadTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(Math.Max(1, leadInMs)) };
         _syncLeadTimer.Tick += (_, _) =>
         {
             CancelSyncLeadIn();
             if (resume) ResumeSyncPlaybackForSettings();
-            else StartSyncPlaybackCore(positionSec);
+            else StartSyncPlaybackCore(positionSec, onFail);
         };
         _syncLeadTimer.Start();
     }
 
-    private void StartSyncPlaybackCore(double positionSec)
+    private void StartSyncPlaybackCore(double positionSec, Action<string>? onFail = null)
     {
-        if (positionSec > 0.05 && SliderProgress != null)
+        if (_scheduleFocusGuard)
         {
-            SliderProgress.Value = System.Math.Clamp(positionSec, 0, SliderProgress.Maximum);
+            _scheduleFocusGuard = false;
+            IntPtr fg = Input.InputSender.ForegroundWindow;
+            if (fg != IntPtr.Zero && Input.InputSender.PidOfWindow(fg) == Environment.ProcessId)
+            {
+                onFail?.Invoke("到点时前台还是本程序，已取消。请提前切到目标程序。");
+                return;
+            }
         }
-        RequestPlay(skipCountdown: true);
+        if (SliderProgress != null)
+        {
+            SliderProgress.Value = System.Math.Clamp(positionSec, 0, System.Math.Max(0.1, SliderProgress.Maximum));
+        }
+        RequestPlay(skipCountdown: true, onFail);
     }
 
     internal void PauseSyncPlaybackForSettings()

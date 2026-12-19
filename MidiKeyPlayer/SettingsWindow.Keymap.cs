@@ -418,6 +418,7 @@ public sealed partial class SettingsWindow : Window, INotifyPropertyChanged
     private void Window_Closed(object? sender, EventArgs e)
     {
         EndWaiting(false);
+        StopSyncUiTimer();
         CloseSyncSession();
         OnSettingsClosed();   
     }

@@ -1,4 +1,4 @@
-﻿#Requires -Version 5.1
+#Requires -Version 5.1
 <#
 .SYNOPSIS
     跑一次 MidiKeyPlayer 的内置自检（MIDIKEY_GAME_SELFTEST），统计 PASS / FAIL。
@@ -48,6 +48,21 @@ param(
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
+
+function Start-ChildProcess([string]$path) {
+    # Start-Process 走 ShellExecute。已经提权的会话里，本程序清单仍是 requireAdministrator，
+    # 在无交互桌面的会话会卡在 UAC 上不返回。走 CreateProcess 就不会再问一次。
+    $identity = [System.Security.Principal.WindowsIdentity]::GetCurrent()
+    $principal = New-Object System.Security.Principal.WindowsPrincipal($identity)
+    if (-not $principal.IsInRole([System.Security.Principal.WindowsBuiltInRole]::Administrator)) {
+        return Start-Process -FilePath $path -PassThru
+    }
+    $psi = New-Object System.Diagnostics.ProcessStartInfo
+    $psi.FileName = $path
+    $psi.WorkingDirectory = [System.IO.Path]::GetDirectoryName($path)
+    $psi.UseShellExecute = $false
+    return [System.Diagnostics.Process]::Start($psi)
+}
 
 # 仓库根 = 本脚本上一级目录（midikey-player\）
 $repoRoot = Split-Path -Parent $PSScriptRoot
@@ -103,7 +118,7 @@ $oldValue = $env:MIDIKEY_GAME_SELFTEST
 $env:MIDIKEY_GAME_SELFTEST = $report
 $stopwatch = [System.Diagnostics.Stopwatch]::StartNew()
 try {
-    $proc = Start-Process -FilePath $exe -PassThru
+    $proc = Start-ChildProcess $exe
 }
 catch {
     Write-Host "!! 启动失败：$($_.Exception.Message)"

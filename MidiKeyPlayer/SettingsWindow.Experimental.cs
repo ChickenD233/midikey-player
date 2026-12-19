@@ -42,14 +42,14 @@ public partial class SettingsWindow
 
     private void CloseSyncSession()
     {
-        _syncUiTimer?.Stop();
-        _syncUiTimer = null;
+        bool hadRoom = _sync != null;
         if (_sync != null)
         {
             _sync.Dispose();
             _sync = null;
         }
-        _mainWindow?.ClearSyncMaskForSettings();
+        // 没有房间时不要动主窗的声部掩码：它可能是定时同演正在用的那一份。
+        if (hadRoom) _mainWindow?.ClearSyncMaskForSettings();
     }
 
     private void RefreshSyncUi()
@@ -59,7 +59,12 @@ public partial class SettingsWindow
         if (SyncConnectCard != null) SyncConnectCard.IsVisible = !connected;
         if (SyncRoomCard != null) SyncRoomCard.IsVisible = connected;
         if (SyncIntroCard != null) SyncIntroCard.IsVisible = !connected;
-        if (!connected) return;
+        if (SyncScheduleCard != null) SyncScheduleCard.IsVisible = !connected;
+        if (!connected)
+        {
+            RefreshScheduleUi();
+            return;
+        }
 
         var session = _sync!;
         bool isHost = session.IsHost;
@@ -235,6 +240,12 @@ public partial class SettingsWindow
 
     private void StartSyncSession(SyncRoomInfo room, bool isHost)
     {
+        if (_mainWindow?.ScheduledSyncPlayingForSettings == true)
+        {
+            SaySync("定时同演还在播放。先点主界面的「停止」，再进房间。");
+            return;
+        }
+        _mainWindow?.CancelScheduledSyncForSettings();
         CloseSyncSession();
 
         var cfg = _mainWindow?.SyncConfigForSettings;
@@ -551,6 +562,12 @@ public partial class SettingsWindow
         _syncUiTimer.Start();
     }
 
+    private void StopSyncUiTimer()
+    {
+        _syncUiTimer?.Stop();
+        _syncUiTimer = null;
+    }
+
     private void PushMaskToMainWindow()
     {
         var session = _sync;
@@ -564,6 +581,17 @@ public partial class SettingsWindow
 
     internal void FillSyncPageForDev(string state = "idle")
     {
+        if (state.Equals("scheduled", StringComparison.OrdinalIgnoreCase))
+        {
+            FillSchedulePageForDev();
+            return;
+        }
+        if (state.Equals("armtest", StringComparison.OrdinalIgnoreCase))
+        {
+            FillScheduleArmTestForDev();
+            return;
+        }
+
         bool isHost = true;
         string name = state;
         int colon = state.IndexOf(':');
@@ -584,6 +612,7 @@ public partial class SettingsWindow
         if (SyncConnectCard != null) SyncConnectCard.IsVisible = false;
         if (SyncRoomCard != null) SyncRoomCard.IsVisible = true;
         if (SyncIntroCard != null) SyncIntroCard.IsVisible = false;   
+        if (SyncScheduleCard != null) SyncScheduleCard.IsVisible = false;
         if (TxtSyncStatus != null) TxtSyncStatus.Text = "已连接　3 人　2 人就绪";
         if (SyncInviteRow != null) SyncInviteRow.IsVisible = isHost;
         if (TxtSyncInviteShown != null)

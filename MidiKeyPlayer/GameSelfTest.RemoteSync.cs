@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Text;
 using System.Text.Json;
 using MidiKeyPlayer.Engine;
@@ -17,6 +18,7 @@ internal static partial class GameSelfTest
         TestAnchor();
         TestFoldOctave();
         TestKeyCollision();
+        TestScheduledSync();
     }
 
     private static void TestFoldOctave()
@@ -423,5 +425,111 @@ internal static partial class GameSelfTest
         long b = SyncClock.NowMs;
         Check("远程同演：单调时钟在前进（差 15 到 200 毫秒）",
             b - a >= 15 && b - a <= 200, $"{b - a}ms");
+    }
+
+    private static void TestScheduledSync()
+    {
+        const long at = 1_790_000_000_000;
+        const string fp = "3f2a91c4d8e05b76";
+        var plan = new SyncPlan
+        {
+            AtUnixMs = at,
+            PositionSec = 12.5,
+            Speed = 1.25,
+            Fingerprint = fp.ToUpperInvariant(),
+            DurationSec = 183.4,
+            VoiceCount = 4,
+            Transpose = -5,
+        };
+
+        string code = plan.Format();
+        Check("定时同演：同演串以 mkps://v1? 开头",
+            code.StartsWith("mkps://v1?", StringComparison.Ordinal), code);
+        Check("定时同演：同演串里的指纹统一成小写",
+            code.Contains("fp=" + fp, StringComparison.Ordinal), code);
+
+        bool ok = SyncPlan.TryParse(code, out var back, out string err);
+        Check("定时同演：同演串往返能读回", ok && back != null, err);
+        if (back != null)
+        {
+            Check("定时同演：开始时间往返一致", back.AtUnixMs == at);
+            Check("定时同演：起点往返一致", Math.Abs(back.PositionSec - 12.5) < 1e-9,
+                $"{back.PositionSec}");
+            Check("定时同演：速度往返一致", Math.Abs(back.Speed - 1.25) < 1e-9, $"{back.Speed}");
+            Check("定时同演：指纹往返一致", back.Fingerprint == fp, back.Fingerprint);
+            Check("定时同演：时长往返一致", Math.Abs(back.DurationSec - 183.4) < 1e-9,
+                $"{back.DurationSec}");
+            Check("定时同演：声部数往返一致", back.VoiceCount == 4, $"{back.VoiceCount}");
+            Check("定时同演：移调往返一致", back.Transpose == -5, $"{back.Transpose}");
+            Check("定时同演：同演串再写一次文字不变", back.Format() == code);
+        }
+
+        Check("定时同演：前后有空白也能读",
+            SyncPlan.TryParse("  " + code + "  ", out var p2, out _) && p2?.AtUnixMs == at);
+        Check("定时同演：从聊天文字里能取出同演串",
+            SyncPlan.TryParse("同演串：" + code + " 快来", out var p3, out _) && p3?.AtUnixMs == at);
+        Check("定时同演：前缀大小写不敏感",
+            SyncPlan.TryParse(code.Replace("mkps://v1", "MKPS://V1"), out var p4, out _)
+            && p4?.AtUnixMs == at);
+        Check("定时同演：空串不合法",
+            !SyncPlan.TryParse("", out _, out string e1) && e1.Length > 0);
+        Check("定时同演：别的协议不合法",
+            !SyncPlan.TryParse("mkp://x", out _, out _));
+        Check("定时同演：缺开始时间不合法",
+            !SyncPlan.TryParse("mkps://v1?pos=0&fp=" + fp, out _, out _));
+        Check("定时同演：缺起点不合法",
+            !SyncPlan.TryParse("mkps://v1?at=1790000000000&fp=" + fp, out _, out _));
+        Check("定时同演：坏指纹不合法",
+            !SyncPlan.TryParse("mkps://v1?at=1790000000000&pos=0&fp=zzzzzzzzzzzzzzzz", out _, out _));
+        Check("定时同演：速度越界不合法",
+            !SyncPlan.TryParse("mkps://v1?at=1790000000000&pos=0&rate=9&fp=" + fp, out _, out _));
+        Check("定时同演：起点为负不合法",
+            !SyncPlan.TryParse("mkps://v1?at=1790000000000&pos=-1&fp=" + fp, out _, out _));
+        Check("定时同演：版本不认识不合法",
+            !SyncPlan.TryParse("mkps://v9?at=1790000000000&pos=0&fp=" + fp, out _, out _));
+        Check("定时同演：指纹必须 16 位十六进制",
+            SyncPlan.IsFingerprint(fp) && !SyncPlan.IsFingerprint("1234")
+            && !SyncPlan.IsFingerprint(fp + "0"));
+
+        double offset = NetworkTime.OffsetMs(1000, 1050, 1052, 1102);
+        double rtt = NetworkTime.RttMs(1000, 1050, 1052, 1102);
+        Check("定时同演：NTP 偏移算法", Math.Abs(offset) < 1e-9, $"{offset}");
+        Check("定时同演：NTP 往返算法", Math.Abs(rtt - 100) < 1e-9, $"{rtt}");
+
+        double t1 = 1_766_000_000_123.0;
+        double t2 = t1 + 40.0;
+        double t3 = t2 + 1.0;
+        double t4 = t3 + 60.0;
+        var packet = new byte[48];
+        packet[0] = 0x24;   // VN = 4, Mode = 4（服务器回包）
+        packet[1] = 1;      // stratum 1
+        PutNtp(packet, 32, t2);
+        PutNtp(packet, 40, t3);
+
+        var sample = NetworkTime.ParseServerSample(packet, packet.Length, t1, t4);
+        Check("定时同演：NTP 回包能算出偏差",
+            sample != null && Math.Abs(sample.Value.OffsetMs - ((t2 - t1) + (t3 - t4)) / 2.0) < 1e-3,
+            sample?.OffsetMs.ToString("F3") ?? "null");
+        Check("定时同演：NTP 回包能算出往返",
+            sample != null && Math.Abs(sample.Value.RttMs - 100.0) < 1e-3,
+            sample?.RttMs.ToString("F3") ?? "null");
+        Check("定时同演：NTP 短包被拒绝",
+            NetworkTime.ParseServerSample(packet, 47, t1, t4) == null);
+        packet[1] = 0;
+        Check("定时同演：NTP 未同步的服务器被拒绝",
+            NetworkTime.ParseServerSample(packet, packet.Length, t1, t4) == null);
+        packet[1] = 1;
+        packet[0] = 0x1B;   // Mode = 3（这是请求，不是回包）
+        Check("定时同演：NTP 请求包被拒绝",
+            NetworkTime.ParseServerSample(packet, packet.Length, t1, t4) == null);
+    }
+
+    private static void PutNtp(byte[] packet, int offset, double unixMs)
+    {
+        double unixSeconds = unixMs / 1000.0 + NetworkTime.NtpEpochOffsetSeconds;
+        uint seconds = (uint)Math.Floor(unixSeconds);
+        uint fraction = (uint)((unixSeconds - seconds) * 4_294_967_296.0);
+        BinaryPrimitives.WriteUInt32BigEndian(packet.AsSpan(offset, 4), seconds);
+        BinaryPrimitives.WriteUInt32BigEndian(packet.AsSpan(offset + 4, 4), fraction);
     }
 }

@@ -80,6 +80,21 @@ $Utf8NoBom  = New-Object System.Text.UTF8Encoding($false)
 
 function Write-Step([string]$text) { Write-Host ">> $text" }
 
+function Start-ChildProcess([string]$path) {
+    # Start-Process 走 ShellExecute。已经提权的会话里，本程序清单仍是 requireAdministrator，
+    # 在无交互桌面的会话会卡在 UAC 上不返回。走 CreateProcess 就不会再问一次。
+    $identity = [System.Security.Principal.WindowsIdentity]::GetCurrent()
+    $principal = New-Object System.Security.Principal.WindowsPrincipal($identity)
+    if (-not $principal.IsInRole([System.Security.Principal.WindowsBuiltInRole]::Administrator)) {
+        return Start-Process -FilePath $path -PassThru
+    }
+    $psi = New-Object System.Diagnostics.ProcessStartInfo
+    $psi.FileName = $path
+    $psi.WorkingDirectory = [System.IO.Path]::GetDirectoryName($path)
+    $psi.UseShellExecute = $false
+    return [System.Diagnostics.Process]::Start($psi)
+}
+
 function Invoke-Git {
     param([Parameter(ValueFromRemainingArguments = $true)][string[]]$GitArgs)
     # git 把进度写到 stderr（push 与 fetch 都写）。在 $ErrorActionPreference='Stop' 下，
@@ -218,7 +233,7 @@ function Resolve-TestExe([string]$exe) {
     $old = $env:MIDIKEY_GAME_SELFTEST
     $env:MIDIKEY_GAME_SELFTEST = $probe
     try {
-        $p = Start-Process -FilePath $exe -PassThru
+        $p = Start-ChildProcess $exe
         [void]$p.WaitForExit(60000)
         $code = $p.ExitCode
     }
@@ -251,13 +266,13 @@ function Invoke-Snapshot([string]$exe, [string]$tag) {
     $env:MIDIKEY_UI_SNAPSHOT_MIX = 'all'
     if (Test-Path -LiteralPath $SampleMidi) { $env:MIDIKEY_UI_SNAPSHOT_MIDI = $SampleMidi }
     Remove-Item Env:\MIDIKEY_UI_SNAPSHOT_KEYMAP -ErrorAction SilentlyContinue
-    $p = Start-Process -FilePath $exe -PassThru
+    $p = Start-ChildProcess $exe
     [void]$p.WaitForExit(180000)
     if ($p.ExitCode -ne 0) { throw "主窗快照退出码 $($p.ExitCode)。" }
 
     Remove-Item Env:\MIDIKEY_UI_SNAPSHOT -ErrorAction SilentlyContinue
     $env:MIDIKEY_UI_SNAPSHOT_KEYMAP = $keymap
-    $q = Start-Process -FilePath $exe -PassThru
+    $q = Start-ChildProcess $exe
     [void]$q.WaitForExit(180000)
     if ($q.ExitCode -ne 0) { throw "键位窗快照退出码 $($q.ExitCode)。" }
     Remove-Item Env:\MIDIKEY_UI_SNAPSHOT_KEYMAP -ErrorAction SilentlyContinue
@@ -266,7 +281,7 @@ function Invoke-Snapshot([string]$exe, [string]$tag) {
     $advanced = Join-Path $env:TEMP "midikey-release-$tag-advanced.png"
     Remove-Item $advanced -ErrorAction SilentlyContinue
     $env:MIDIKEY_UI_SNAPSHOT_ADVANCED = $advanced
-    $r = Start-Process -FilePath $exe -PassThru
+    $r = Start-ChildProcess $exe
     [void]$r.WaitForExit(180000)
     if ($r.ExitCode -ne 0) { throw "高级设置窗口快照退出码 $($r.ExitCode)。" }
     Remove-Item Env:\MIDIKEY_UI_SNAPSHOT_ADVANCED -ErrorAction SilentlyContinue
@@ -275,7 +290,7 @@ function Invoke-Snapshot([string]$exe, [string]$tag) {
     $sponsor = Join-Path $env:TEMP "midikey-release-$tag-sponsor.png"
     Remove-Item $sponsor -ErrorAction SilentlyContinue
     $env:MIDIKEY_UI_SNAPSHOT_SPONSOR = $sponsor
-    $sp = Start-Process -FilePath $exe -PassThru
+    $sp = Start-ChildProcess $exe
     [void]$sp.WaitForExit(180000)
     if ($sp.ExitCode -ne 0) { throw "赞助页快照退出码 $($sp.ExitCode)。" }
     Remove-Item Env:\MIDIKEY_UI_SNAPSHOT_SPONSOR -ErrorAction SilentlyContinue
@@ -284,7 +299,7 @@ function Invoke-Snapshot([string]$exe, [string]$tag) {
     $sync = Join-Path $env:TEMP "midikey-release-$tag-sync.png"
     Remove-Item $sync -ErrorAction SilentlyContinue
     $env:MIDIKEY_UI_SNAPSHOT_SYNC = $sync
-    $sy = Start-Process -FilePath $exe -PassThru
+    $sy = Start-ChildProcess $exe
     [void]$sy.WaitForExit(180000)
     if ($sy.ExitCode -ne 0) { throw "实验功能页快照退出码 $($sy.ExitCode)。" }
     Remove-Item Env:\MIDIKEY_UI_SNAPSHOT_SYNC -ErrorAction SilentlyContinue
@@ -295,9 +310,19 @@ function Invoke-Snapshot([string]$exe, [string]$tag) {
     Remove-Item $syncPaused -ErrorAction SilentlyContinue
     $env:MIDIKEY_UI_SNAPSHOT_SYNC = $syncPaused
     $env:MIDIKEY_UI_SNAPSHOT_SYNC_STATE = 'paused'
-    $sp2 = Start-Process -FilePath $exe -PassThru
+    $sp2 = Start-ChildProcess $exe
     [void]$sp2.WaitForExit(180000)
     if ($sp2.ExitCode -ne 0) { throw "实验功能页暂停态快照退出码 $($sp2.ExitCode)。" }
+    Remove-Item Env:\MIDIKEY_UI_SNAPSHOT_SYNC, Env:\MIDIKEY_UI_SNAPSHOT_SYNC_STATE -ErrorAction SilentlyContinue
+
+    # 实验功能页的「定时同演」：待命态。改 SettingsWindow.Schedule.cs 或那张卡之后要拍。
+    $syncScheduled = Join-Path $env:TEMP "midikey-release-$tag-sync-scheduled.png"
+    Remove-Item $syncScheduled -ErrorAction SilentlyContinue
+    $env:MIDIKEY_UI_SNAPSHOT_SYNC = $syncScheduled
+    $env:MIDIKEY_UI_SNAPSHOT_SYNC_STATE = 'scheduled'
+    $ss = Start-ChildProcess $exe
+    [void]$ss.WaitForExit(180000)
+    if ($ss.ExitCode -ne 0) { throw "实验功能页定时同演快照退出码 $($ss.ExitCode)。" }
     Remove-Item Env:\MIDIKEY_UI_SNAPSHOT_SYNC, Env:\MIDIKEY_UI_SNAPSHOT_SYNC_STATE -ErrorAction SilentlyContinue
 
     # 深色皮肤：拍图前用设置里那个下拉框切到「深色（黑）」，验证不重启也能换色。
@@ -307,7 +332,7 @@ function Invoke-Snapshot([string]$exe, [string]$tag) {
     $env:MIDIKEY_UI_SNAPSHOT = $dark
     $env:MIDIKEY_UI_SNAPSHOT_MIX = 'all'
     $env:MIDIKEY_UI_SNAPSHOT_THEME = '2'
-    $s = Start-Process -FilePath $exe -PassThru
+    $s = Start-ChildProcess $exe
     [void]$s.WaitForExit(180000)
     if ($s.ExitCode -ne 0) { throw "深色皮肤快照退出码 $($s.ExitCode)。" }
     Remove-Item Env:\MIDIKEY_UI_SNAPSHOT, Env:\MIDIKEY_UI_SNAPSHOT_THEME -ErrorAction SilentlyContinue
@@ -318,7 +343,7 @@ function Invoke-Snapshot([string]$exe, [string]$tag) {
     Remove-Item $playlist -ErrorAction SilentlyContinue
     $env:MIDIKEY_UI_SNAPSHOT_PLAYLIST = $playlist
     $env:MIDIKEY_UI_SNAPSHOT_PLAYLIST_DIR = (Join-Path $RepoRoot '示例MIDI')
-    $sp = Start-Process -FilePath $exe -PassThru
+    $sp = Start-ChildProcess $exe
     [void]$sp.WaitForExit(180000)
     Remove-Item Env:\MIDIKEY_UI_SNAPSHOT_PLAYLIST, Env:\MIDIKEY_UI_SNAPSHOT_PLAYLIST_DIR -ErrorAction SilentlyContinue
     if ($sp.ExitCode -ne 0) { throw "歌单窗口快照退出码 $($sp.ExitCode)。" }
@@ -329,18 +354,18 @@ function Invoke-Snapshot([string]$exe, [string]$tag) {
     $env:MIDIKEY_UI_SNAPSHOT_PLAYLIST = $playlistOpen
     $env:MIDIKEY_UI_SNAPSHOT_PLAYLIST_DIR = (Join-Path $RepoRoot '示例MIDI')
     $env:MIDIKEY_UI_SNAPSHOT_PLAYLIST_OPEN = '2'
-    $so = Start-Process -FilePath $exe -PassThru
+    $so = Start-ChildProcess $exe
     [void]$so.WaitForExit(180000)
     Remove-Item Env:\MIDIKEY_UI_SNAPSHOT_PLAYLIST, Env:\MIDIKEY_UI_SNAPSHOT_PLAYLIST_DIR, `
         Env:\MIDIKEY_UI_SNAPSHOT_PLAYLIST_OPEN -ErrorAction SilentlyContinue
     if ($so.ExitCode -ne 0) { throw "歌单窗口展开音轨快照退出码 $($so.ExitCode)。" }
 
-    foreach ($f in @($main, $keymap, $advanced, $sponsor, $sync, $syncPaused, $dark, $playlist, $playlistOpen)) {
+    foreach ($f in @($main, $keymap, $advanced, $sponsor, $sync, $syncPaused, $syncScheduled, $dark, $playlist, $playlistOpen)) {
         if (-not (Test-Path -LiteralPath $f)) { throw "快照没出图：$f" }
         if ((Get-Item -LiteralPath $f).Length -lt 10000) { throw "快照太小，可能是空白：$f" }
     }
-    Write-Host ("   主窗 " + (Get-Item $main).Length + " 字节；键位窗 " + (Get-Item $keymap).Length + " 字节；高级窗 " + (Get-Item $advanced).Length + " 字节；赞助页 " + (Get-Item $sponsor).Length + " 字节；实验功能页 " + (Get-Item $sync).Length + " 字节；实验功能页暂停态 " + (Get-Item $syncPaused).Length + " 字节；深色主窗 " + (Get-Item $dark).Length + " 字节；歌单窗 " + (Get-Item $playlist).Length + " 字节；歌单窗展开音轨 " + (Get-Item $playlistOpen).Length + " 字节")
-    return @{ Main = $main; Keymap = $keymap; Advanced = $advanced; Sponsor = $sponsor; Sync = $sync; SyncPaused = $syncPaused; Dark = $dark; Playlist = $playlist; PlaylistOpen = $playlistOpen }
+    Write-Host ("   主窗 " + (Get-Item $main).Length + " 字节；键位窗 " + (Get-Item $keymap).Length + " 字节；高级窗 " + (Get-Item $advanced).Length + " 字节；赞助页 " + (Get-Item $sponsor).Length + " 字节；实验功能页 " + (Get-Item $sync).Length + " 字节；实验功能页暂停态 " + (Get-Item $syncPaused).Length + " 字节；定时同演待命态 " + (Get-Item $syncScheduled).Length + " 字节；深色主窗 " + (Get-Item $dark).Length + " 字节；歌单窗 " + (Get-Item $playlist).Length + " 字节；歌单窗展开音轨 " + (Get-Item $playlistOpen).Length + " 字节")
+    return @{ Main = $main; Keymap = $keymap; Advanced = $advanced; Sponsor = $sponsor; Sync = $sync; SyncPaused = $syncPaused; SyncScheduled = $syncScheduled; Dark = $dark; Playlist = $playlist; PlaylistOpen = $playlistOpen }
 }
 
 # 文件夹曲目卡换歌回归：连续点三首，每步都要换过去，列表行数不能塌。
@@ -353,7 +378,7 @@ function Invoke-FolderProbe([string]$exe) {
 
     $env:MIDIKEY_UI_SNAPSHOT_FOLDER = $folder
     $env:MIDIKEY_UI_SNAPSHOT_FOLDER_REPORT = $report
-    $p = Start-Process -FilePath $exe -PassThru
+    $p = Start-ChildProcess $exe
     [void]$p.WaitForExit(180000)
     Remove-Item Env:\MIDIKEY_UI_SNAPSHOT_FOLDER, Env:\MIDIKEY_UI_SNAPSHOT_FOLDER_REPORT -ErrorAction SilentlyContinue
 

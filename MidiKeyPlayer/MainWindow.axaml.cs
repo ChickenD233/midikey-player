@@ -596,6 +596,12 @@ public partial class MainWindow : Window
             TogglePause();
             return;
         }
+        if (_schedulePlaybackStarted && _syncLeadTimer != null)
+        {
+            InsertLog("已取消本次定时同演的开始。");
+            FinishScheduledPlayback();
+            return;
+        }
         if (_busy)   
         {
             InsertLog("已取消本次开始，可换好歌后再按一次。");
@@ -2160,6 +2166,7 @@ public partial class MainWindow : Window
             if (dir.Length > 0 && !string.Equals(dir, _folderPath, StringComparison.OrdinalIgnoreCase))
                 ScanMidiFolder(dir);
             RefreshFolderUi();
+            CancelScheduleIfTrackDiffers();
             return true;
         }
         catch (Exception ex)
@@ -2438,7 +2445,7 @@ public partial class MainWindow : Window
             foreach (var n in rows[k].Candidate.Notes) voices.Add((k, n));  
         var merged = NoteMapper.MergeVoicesByPriority(voices);
 
-        if (ChkTrimLead.IsChecked == true)
+        if (ChkTrimLead.IsChecked == true && !_scheduledRawTimeline)
         {
             double before = merged.Count == 0 ? 0 : merged.Min(n => n.Start);
             merged = NoteMapper.TrimLeadingSilence(merged);
@@ -2616,6 +2623,21 @@ public partial class MainWindow : Window
             if (sender is CheckBox cb && cb.DataContext is TrackRowVM row)
             {
                 if (_revertingMix) return;   
+                if (_schedule != null)
+                {
+                    // 定时同演的声部号按“全部声轨、文件顺序”固定。待命期间不让改合奏勾选，
+                    // 免得编号错位，大家一起弹的时候弹成别的声部。
+                    bool was = _mixOrder.Contains(row);
+                    _revertingMix = true;
+                    try
+                    {
+                        cb.IsChecked = was;
+                        row.IsMix = was;
+                    }
+                    finally { _revertingMix = false; }
+                    InsertLog("定时同演进行中：不能改合奏声部。先取消待命，或等本轮结束。");
+                    return;
+                }
                 bool on = cb.IsChecked == true;
                 if (!await ConfirmDiscardEditsForActionAsync("改合奏声部"))
                 {
@@ -3820,6 +3842,7 @@ public partial class MainWindow : Window
         }
         ResetUi();
         ClearPlaybackChrome();
+        if (_schedulePlaybackStarted) FinishScheduledPlayback();
 
         if (eng != null) AdvanceAfterFinish();
     }
@@ -4538,6 +4561,7 @@ public partial class MainWindow : Window
 
         _uiTimer?.Stop();
         _uiTimer = null;
+        if (_schedulePlaybackStarted) FinishScheduledPlayback();
         InsertLog("已停止。");
         if (eng != null) InsertLog(eng.Probe.Summary());
         ForceReleaseKeysForGame();
@@ -4751,6 +4775,12 @@ public partial class MainWindow : Window
         Input.GlobalHotkeys.Stop();
         MidiInputService.Stop();
         _livePlay.Dispose();
+        try
+        {
+            _schedule?.Dispose();
+            _schedule = null;
+        }
+        catch { }
         _tray?.Dispose();
         _tray = null;
         ForceReleaseKeysForGame();

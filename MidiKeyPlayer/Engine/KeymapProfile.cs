@@ -67,7 +67,7 @@ public sealed class KeymapProfile
     internal static string? DirPathForDev { get; set; }
 
     private static string DirPath =>
-        DirPathForDev ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MidiKeyPlayer");
+        DirPathForDev ?? AppPaths.DataDir;
 
     public static string FilePath => Path.Combine(DirPath, "keymap.json");
 

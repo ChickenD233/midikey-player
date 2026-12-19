@@ -217,9 +217,7 @@ public static class AutoUpdate
     private static bool IsAllowedAssetUrl(string url)
         => !string.IsNullOrEmpty(url) && url.StartsWith(AssetUrlPrefix, StringComparison.OrdinalIgnoreCase);
 
-    private static string UpdateDir => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "MidiKeyPlayer", "update");
+    private static string UpdateDir => Path.Combine(AppPaths.DataDir, "update");
 
     public static async Task<string?> DownloadAsync(string url, IProgress<double>? progress = null,
                                                     CancellationToken ct = default)

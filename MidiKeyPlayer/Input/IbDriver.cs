@@ -32,8 +32,7 @@ internal static class IbDriver
     private static bool _dllMissing;    
 
     private static string DllPath =>
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                     "MidiKeyPlayer", "IbInputSimulator.dll");
+        Path.Combine(AppPaths.DataDir, "IbInputSimulator.dll");
 
     public static bool TryInit(out string error, out string? warn)
     {

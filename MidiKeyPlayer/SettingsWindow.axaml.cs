@@ -14,6 +14,7 @@ public partial class SettingsWindow : Window
         _advancedBody = body;
         _mainWindow = owner;
         AdvancedHost.Content = body;
+        InitScheduleUi();
     }
 
     private void FillSponsorPage()

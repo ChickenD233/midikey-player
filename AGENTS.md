@@ -17,6 +17,11 @@
 - 实验功能页（远程同演）的快照有两个态：默认态与 `MIDIKEY_UI_SNAPSHOT_SYNC_STATE=paused`。
   改 `SettingsWindow.Experimental.cs`、`MainWindow.Sync.cs` 或那段 XAML 之后两条都要跑：
   暂停态拍出来主按钮必须是「▶ 继续」，提示行必须写出下一步。
+- 实验功能页还有第三个快照态：定时同演的待命态（`MIDIKEY_UI_SNAPSHOT_SYNC_STATE=scheduled`）。
+  改 `SettingsWindow.Schedule.cs`、`MainWindow.Schedule.cs`、`Engine/SyncPlan.cs`、
+  `Engine/SyncScheduleSession.cs` 或那张卡之后要拍。
+- 定时同演只按本机单调时钟等待。校时失败时，待命页必须写出「校时失败，使用本机时钟」。
+  同演串必须校验曲目指纹、声部数与起点。起点按原曲时间算，不扣开头空拍。
 - 远程同演的三种状态必须一起对：会话状态（SyncTransport）、页面按钮与提示、主窗播放状态。
   页面只认 `ApplySyncTransportUi` 这一个入口（开发快照也走它），
   主窗那三件事（暂停 / 继续 / 停止）只准走 `SetPauseUi` 与 `StopPlaybackNow`，

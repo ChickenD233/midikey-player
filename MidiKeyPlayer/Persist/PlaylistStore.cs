@@ -10,10 +10,7 @@ public static class PlaylistStore
 
     public static string DirPath =>
         DirPathForDev ??
-        Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "MidiKeyPlayer",
-            "playlists");
+        Path.Combine(AppPaths.DataDir, "playlists");
 
     private const string FallbackName = "未命名歌单";
 

@@ -34,8 +34,7 @@ internal static class Program
     {
         try
         {
-            string dir = System.IO.Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MidiKeyPlayer");
+            string dir = AppPaths.DataDir;
             System.IO.Directory.CreateDirectory(dir);
             string lockFile = System.IO.Path.Combine(dir, "instance.lock");
             _singleLock = new System.IO.FileStream(lockFile,
