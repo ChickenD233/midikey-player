@@ -61,6 +61,7 @@ internal static partial class GameSelfTest
             TestFf14Piano();
             TestXindong();
             TestXingbu();
+            TestTianDian();
             TestLegacyCopyMigration();
             TestLegacyCopyRewrite();
             TestChordScheduling();
@@ -467,6 +468,51 @@ internal static partial class GameSelfTest
                 && round.Keys[i].Row == p.Keys[i].Row
                 && round.Keys[i].Shift == p.Keys[i].Shift;
         Check("星布谷地：方案 JSON 往返后 7 条键位一字不差", same,
+              same ? "" : $"原 {p.Keys.Count} 条 / 回读 {round.Keys.Count} 条");
+    }
+
+    private static void TestTianDian()
+    {
+        var p = KeymapProfile.PresetByName("天钿变声器键位");
+        Check("天钿变声器：15 条键位、功能键全关、不用 Shift",
+              p != null && p.Keys.Count == 15 && p.Keys.Count(k => k.Shift) == 0
+              && !p.ModifiersEnabled && p.Sharp == null && p.OctaveUp == null
+              && p.OctaveDown == null && p.Flat == null && !p.HasSelfShiftKeys,
+              p == null ? "取不到" : $"键 {p.Keys.Count} 条（带 Shift {p.Keys.Count(k => k.Shift)} 条）"
+                                      + $"；开关={p.ModifiersEnabled} Sharp=「{p.Sharp}」");
+        if (p == null) return;
+
+        var table = new (string Key, int Pitch)[]
+        {
+            ("B", 55), ("N", 57), ("M", 59),
+            ("F", 60), ("G", 62), ("H", 64), ("J", 65), ("K", 67), ("C", 69), ("V", 71),
+            ("R", 72), ("T", 74), ("Y", 76), ("U", 77), ("I", 79),
+        };
+        string bad = "";
+        foreach (var (key, pitch) in table)
+            if (!p.TryKeyOfPitch(pitch, out string got, out _, out bool sharp, out bool flat, out _)
+                || got != key || sharp || flat)
+                bad += $"{pitch}→「{got}」(升={sharp} 降={flat}) 应为「{key}」 ";
+        Check("天钿变声器：15 个音逐个对上键名", bad.Length == 0, bad);
+
+        bool noSharp = !p.TryKeyOfPitch(61, out _, out _, out _, out _, out _);
+        Check("天钿变声器：升半音没有键，61 不弹", noSharp, noSharp ? "" : "61 也被映射成了一根键");
+
+        Check("天钿变声器：音域 55..79（低音 sol 到高音 sol）",
+              p.ResolveMinNote() == 55 && p.ResolveMaxNote() == 79,
+              $"实际 {p.ResolveMinNote()}..{p.ResolveMaxNote()}");
+
+        Check("天钿变声器：演奏时不按任何修饰键", p.SharpKeyToHold == null,
+              $"SharpKeyToHold=「{p.SharpKeyToHold}」");
+
+        var round = KeymapProfile.FromJson(p.ToJson());
+        bool same = round.Keys.Count == p.Keys.Count;
+        for (int i = 0; same && i < p.Keys.Count; i++)
+            same = round.Keys[i].Key == p.Keys[i].Key
+                && round.Keys[i].Offset == p.Keys[i].Offset
+                && round.Keys[i].Row == p.Keys[i].Row
+                && round.Keys[i].Shift == p.Keys[i].Shift;
+        Check("天钿变声器：方案 JSON 往返后 15 条键位一字不差", same,
               same ? "" : $"原 {p.Keys.Count} 条 / 回读 {round.Keys.Count} 条");
     }
 

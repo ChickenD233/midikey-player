@@ -331,6 +331,35 @@ public sealed class KeymapProfile
         };
     }
 
+    private static KeymapProfile BuildTianDian()
+    {
+        var keys = new List<KeyBinding>();
+        (int Row, string[] Keys, int[] Offsets)[] rows =
+        {
+            (0, new[] { "B", "N", "M" }, new[] { -5, -3, -1 }),
+            (1, new[] { "F", "G", "H", "J", "K", "C", "V" }, new[] { 0, 2, 4, 5, 7, 9, 11 }),
+            (2, new[] { "R", "T", "Y", "U", "I" }, new[] { 12, 14, 16, 17, 19 }),
+        };
+
+        foreach (var (row, rowKeys, offsets) in rows)
+            for (int c = 0; c < rowKeys.Length; c++)
+                keys.Add(new KeyBinding { Key = rowKeys[c], Offset = offsets[c], Row = row });
+
+        return new KeymapProfile
+        {
+            Version = CurrentVersion,
+            Description = "天钿变声器键位（15 键）：高音 R T Y U I 是 1˙ 到 5˙，中音 F G H J K C V 是 1 到 7，"
+                        + "低音 B N M 是 5. 到 7.。只有自然音，能弹 5. 到 5˙",
+            BaseNote = 60,
+            Keys = keys,
+            ModifiersEnabled = false,
+            OctaveUp = null,
+            OctaveDown = null,
+            Sharp = null,
+            Flat = null,
+        };
+    }
+
     internal static KeymapProfile BuildXindongV1117()
     {
         var keys = new List<KeyBinding>();
@@ -449,6 +478,7 @@ public sealed class KeymapProfile
             Preset(BuildFf14Piano(), "FF14 钢琴键位"),           
             Preset(BuildXindong(), "心动小镇"),                  
             Preset(BuildXingbu(), "星布谷地键位"),
+            Preset(BuildTianDian(), "天钿变声器键位"),
         };
         if (!string.Equals(list[0].Name, DefaultName, StringComparison.Ordinal))
             LogFile.Append($"[键位] 默认方案名是「{list[0].Name}」，与常量「{DefaultName}」不同，请同步。");
