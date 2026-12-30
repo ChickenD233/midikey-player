@@ -1138,6 +1138,61 @@ public sealed partial class SettingsWindow : Window, INotifyPropertyChanged
         ToolTip.SetTip(MiSchemeDelete, fixedScheme ? "内置方案不能改，可以先新建一份" : "删掉这套方案");
     }
 
+    private const string KeymapAiPrompt =
+@"请根据我下面提供的乐器键位说明，生成一个可直接导入「MIDI 按键播放器」的 JSON 键位方案。
+
+【输出要求】
+1. 只输出一个合法的 JSON 代码块，不要夹杂注释或多余解释。
+2. 必须严格遵守下面的字段格式与数据类型：
+{
+  ""version"": 1,
+  ""name"": ""方案名称"",
+  ""author"": """",
+  ""description"": ""一句话说明键位与音域"",
+  ""baseNote"": 60,
+  ""modifiersEnabled"": false,
+  ""octaveUp"": null,
+  ""octaveDown"": null,
+  ""sharp"": null,
+  ""flat"": null,
+  ""keys"": [
+    [""A"", 0, 0],
+    [""S"", 2, 0]
+  ]
+}
+
+【字段说明】
+- baseNote：固定写 60（代表中音 1 / C4）。
+- keys：每个按键写成数组 [""键名"", 半音偏移, 行号]，如需按住 Shift 才触发该键，可加第 4 项 true（例如 [""A"", 1, 0, true]）。
+- 半音偏移（相对中音 1 = 0）：
+  中音：1=0, #1=1, 2=2, #2=3, 3=4, 4=5, #4=6, 5=7, #5=8, 6=9, #6=10, 7=11
+  低一个八度全部减 12（如低音 1.=-12, 5.=-5, 7.=-1）；高一个八度全部加 12（如高音 1˙=12, 5˙=19）。
+- 行号（row）：从 0 开始按排分组（例如低音排=0，中音排=1，高音排=2）。
+- 键名规范：大写字母 A-Z、数字 0-9、符号 , . / ; ' [ ] - =，以及 Shift / Ctrl / Alt / Space / Tab / MouseLeft / MouseRight / MouseMiddle。
+- 修饰键：如果方案不需要靠按住功能键来升降八度或升降半音，modifiersEnabled 写 false，octaveUp / octaveDown / sharp / flat 全部写 null；需要时设为 true 并填入对应键名。
+
+【我的键位说明如下】
+（在这里粘贴你的按键与音高对应关系）";
+
+    private async void CopyAiPrompt_Click(object? sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var clip = TopLevel.GetTopLevel(this)?.Clipboard;
+            if (clip == null)
+            {
+                Say("当前无法访问剪贴板。");
+                return;
+            }
+            await clip.SetTextAsync(KeymapAiPrompt);
+            Say("已复制 AI 提示词：发给 AI 并附上键位说明，保存生成的 JSON 后点「导入方案…」即可。");
+        }
+        catch (Exception ex)
+        {
+            Say($"复制提示词失败：{ex.Message}");
+        }
+    }
+
     private async void KeymapExport_Click(object? sender, RoutedEventArgs e)
     {
         try

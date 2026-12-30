@@ -1060,19 +1060,7 @@ public partial class MainWindow : Window
 
     private void UpdateSeekNote(double? atSeconds = null)
     {
-        if (TxtSeekNote == null) return;
-        double t = atSeconds ?? (_engine is { IsRunning: true } ? _engine.ElapsedSeconds : _previewSeconds);
-        MappedNote? note = _previewNotes.LastOrDefault(n => n.Start <= t && t < n.End);
-        if (note == null) { TxtSeekNote.Text = "—"; return; }
-        string name = Music.SolfegeName(note.Pitch);
-        if (!note.InRange) { TxtSeekNote.Text = $"{name} 没有对应键"; return; }
-        _keymap.TryKeyOfPitch(note.Pitch, out string key, out int octaveOffset, out bool sharp);
-        var parts = new List<string>();
-        if (octaveOffset < 0) parts.Add("降八度键+");
-        else if (octaveOffset > 0) parts.Add("升八度键+");
-        if (sharp) parts.Add("升半音键+");
-        parts.Add(string.IsNullOrEmpty(key) ? "（无按键）" : DisplayKey(key));
-        TxtSeekNote.Text = $"{name} · {string.Join("", parts)}";
+        // 进度条右侧已固定为纯时间读数，不再动态显示当前键位以防止进度条抽搐。
     }
 
     private static string DisplayKey(string key) => key == "," ? "，" : key;
@@ -1215,7 +1203,7 @@ public partial class MainWindow : Window
         BtnUndo.IsEnabled = _editing && _editor.CanUndo;
         BtnRedo.IsEnabled = _editing && _editor.CanRedo;
         BtnDeleteNote.IsEnabled = Roll.HasSelection;
-        BtnResetEdits.IsEnabled = _editing;
+        BtnResetEdits.IsEnabled = _editing || CurrentTranspose != 0;
         BtnExportMidi.IsEnabled = _noteCount > 0;
         UpdateEditMark();   
     }
@@ -1379,10 +1367,19 @@ public partial class MainWindow : Window
 
     private void ResetEdits_Click(object? sender, RoutedEventArgs e)
     {
-        if (!_editing) { InsertLog("当前就是自动结果，没有可还原的改动。"); return; }
-        ResetEdits();
+        if (!_editing && CurrentTranspose == 0)
+        {
+            InsertLog("当前已是自动谱面且移调为 0，无需还原。");
+            return;
+        }
+        bool hadEdits = _editing;
+        bool hadTranspose = CurrentTranspose != 0;
+        if (hadEdits) ResetEdits();
+        if (hadTranspose) SliderTranspose.Value = 0;
         RefreshPreview();
-        InsertLog("已还原为自动提取结果。");
+        InsertLog(hadEdits && hadTranspose
+            ? "已还原为自动谱面，并将移调归 0。"
+            : (hadEdits ? "已还原为自动提取结果。" : "已将移调归 0。"));
     }
 
     private void OnWindowKeyDown(object? sender, KeyEventArgs e)
@@ -1445,7 +1442,6 @@ public partial class MainWindow : Window
         SliderProgress.Value = 0;
         SliderProgress.IsEnabled = false;
         TxtTime.Text = "0.0 / 0.0 s";
-        TxtSeekNote.Text = "—";
     }
 
     private async void BtnOpen_Click(object? sender, RoutedEventArgs e)
@@ -2532,26 +2528,41 @@ public partial class MainWindow : Window
     {
         if (_busy || GetActiveRawNotes().Count == 0) return;
 
+        int prev = CurrentTranspose;
         int best = 0;
         int bestSkip = int.MaxValue;
-        for (int t = -6; t <= 6; t++)
+        int bestShifted = int.MaxValue;
+        for (int t = -12; t <= 12; t++)
         {
             var m = MapAt(t);
-            if (m.SkipCount < bestSkip ||
-                (m.SkipCount == bestSkip && Math.Abs(t) < Math.Abs(best)))
+            bool win = m.SkipCount < bestSkip
+                       || (m.SkipCount == bestSkip && m.ShiftedCount < bestShifted)
+                       || (m.SkipCount == bestSkip && m.ShiftedCount == bestShifted && Math.Abs(t) < Math.Abs(best));
+            if (win)
             {
                 bestSkip = m.SkipCount;
+                bestShifted = m.ShiftedCount;
                 best = t;
             }
         }
 
-        SliderTranspose.Value = best;   
-        string sign = best > 0 ? "+" : "";
-        if (bestSkip == 0)
-            InsertLog($"一键移调：整体 {sign}{best} 半音后全部音都有对应的键。");
-        else
-            InsertLog($"一键移调：整体 {sign}{best} 半音后仍有 {bestSkip} 个音没有对应的键（跨度太大，会被跳过）");
+        SliderTranspose.Value = best;
         RefreshPreview();
+        string sign = best > 0 ? "+" : "";
+        if (best == prev)
+        {
+            InsertLog(bestSkip == 0
+                ? $"一键移调：当前（{sign}{best} 半音）已全部有键，无需调整。"
+                : $"一键移调：当前（{sign}{best} 半音）已是漏音最少（仍缺 {bestSkip} 音）。");
+        }
+        else if (bestSkip == 0)
+        {
+            InsertLog($"一键移调：已移调 {sign}{best} 半音，全部音都有对应的键。");
+        }
+        else
+        {
+            InsertLog($"一键移调：已移调 {sign}{best} 半音，仍有 {bestSkip} 个音没有对应的键。");
+        }
     }
 
     private void BtnNaturalTranspose_Click(object? sender, RoutedEventArgs e)
@@ -2561,17 +2572,18 @@ public partial class MainWindow : Window
         var raw = GetActiveRawNotes();
         if (raw.Count == 0) return;
 
+        int prev = CurrentTranspose;
         int baseNote = KeymapProfile.Current.BaseNote;
         int lo = -AppConfig.MaxTransposeSemitones;
         int hi = AppConfig.MaxTransposeSemitones;
 
         int bestT = 0, bestNatural = -1, bestAccidental = 0, bestSkip = int.MaxValue;
-        int total = -1;   
+        int total = -1;
 
         for (int t = lo; t <= hi; t++)
         {
             var map = NoteMapper.Map(raw, t, manualBaseOctave: null, foldOctave: _cfg.FoldOctave);
-            total = map.Notes.Count;   
+            total = map.Notes.Count;
 
             int natural = 0, accidental = 0, skip = 0;
             foreach (var n in map.Notes)
@@ -2598,19 +2610,18 @@ public partial class MainWindow : Window
         int playable = bestNatural + bestAccidental;
         if (playable == 0)
         {
-            InsertLog("自然音移调：当前谱面没有一个音在能弹范围内，无法比较。请先调「移调」或换一行。");
+            InsertLog("自然音最多：当前谱面没有音在可弹范围内，请先换方案或选轨。");
             return;
         }
 
-        SliderTranspose.Value = bestT;   
-        string sign = bestT > 0 ? "+" : "";
-        InsertLog($"自然音移调：{sign}{bestT} 半音后 {bestNatural} / {playable} 个音落在自然键上，"
-                  + $"{bestAccidental} 个需要半音键，{bestSkip} 个没有对应的键。");
-        if (bestAccidental > 0)
-            InsertLog("　其中需要半音键的音，换个带升音的方案才能弹（例如「第五人格键位」）。");
-        if (total > playable)
-            InsertLog($"　另有 {total - playable} 个音在移调后超出 MIDI 音域（0 ~ 127）。");
+        SliderTranspose.Value = bestT;
         RefreshPreview();
+        string sign = bestT > 0 ? "+" : "";
+        if (total > playable)
+            InsertLog($"　另有 {total - playable} 个音移调后超出 MIDI 音域（0 ~ 127）。");
+        InsertLog(bestT == prev
+            ? $"自然音最多：当前（{sign}{bestT} 半音）已是最多（{bestNatural}/{playable} 音落在自然键）。"
+            : $"自然音最多：已移调 {sign}{bestT} 半音，{bestNatural}/{playable} 音落在自然键（{bestAccidental} 半音，{bestSkip} 缺键）。");
     }
 
     private static bool IsNaturalPitch(int semitoneFromBase) => (semitoneFromBase % 12 + 12) % 12
@@ -3521,7 +3532,7 @@ public partial class MainWindow : Window
         _keymap = KeymapProfile.Current ?? _keymap;
         if (TxtKeymapName != null) TxtKeymapName.Text = _keymap.Name;
         KeymapProfile.Current = _keymap;
-        if (TxtSeekNote != null) UpdateSeekNote();
+        UpdateSeekNote();
         RefreshPreview(keepView: true);
     }
 
@@ -3751,6 +3762,7 @@ public partial class MainWindow : Window
             if (_parsed == null) ResetSeekUi();
             else InsertLog("当前没有任何声部被勾选，卷帘保留上一次的内容。勾选一行即可恢复。");
 
+            ApplyVoiceBrushes();
             UpdateEditUi();
             UpdateTransportUi();
             return;

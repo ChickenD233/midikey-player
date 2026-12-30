@@ -95,6 +95,38 @@ internal static partial class GameSelfTest
             Check("折八度：折过的音音名不变",
                 foldedNote != null && Music.Mod(foldedNote.Pitch, 12) == Music.Mod(foldedNote.SoundingPitch, 12),
                 foldedNote == null ? "" : $"{Music.NoteName(foldedNote.Pitch)} → {Music.NoteName(foldedNote.SoundingPitch)}");
+
+            var tiandian = KeymapProfile.PresetByName("天钿变声器键位");
+            if (tiandian != null)
+            {
+                KeymapProfile.Current = tiandian;
+                var tdNotes = new List<RawNote>
+                {
+                    new() { Pitch = 24, Start = 0.0, End = 0.5, Velocity = 90, Channel = 0, Voice = 0 },
+                    new() { Pitch = 48, Start = 0.6, End = 1.1, Velocity = 90, Channel = 0, Voice = 0 },
+                    new() { Pitch = 81, Start = 1.2, End = 1.7, Velocity = 90, Channel = 0, Voice = 0 },
+                    new() { Pitch = 96, Start = 1.8, End = 2.3, Velocity = 90, Channel = 0, Voice = 0 },
+                };
+                var tdMapped = NoteMapper.Map(tdNotes, 0, tiandian.BaseOctave, foldOctave: true);
+                Check("折八度：低八度（含极低音）能往上折叠进范围",
+                    tdMapped.Notes[0].InRange && tdMapped.Notes[0].FoldedSemitones > 0
+                    && tdMapped.Notes[1].InRange && tdMapped.Notes[1].FoldedSemitones > 0,
+                    $"24→{tdMapped.Notes[0].SoundingPitch}, 48→{tdMapped.Notes[1].SoundingPitch}");
+                Check("折八度：高八度能往下折叠进范围",
+                    tdMapped.Notes[2].InRange && tdMapped.Notes[2].FoldedSemitones < 0
+                    && tdMapped.Notes[3].InRange && tdMapped.Notes[3].FoldedSemitones < 0,
+                    $"81→{tdMapped.Notes[2].SoundingPitch}, 96→{tdMapped.Notes[3].SoundingPitch}");
+
+                var overlapNotes = new List<RawNote>
+                {
+                    new() { Pitch = 60, Start = 0.0, End = 2.0, Velocity = 90, Channel = 0, Voice = 0 },
+                    new() { Pitch = 48, Start = 0.5, End = 1.0, Velocity = 90, Channel = 0, Voice = 0 },
+                };
+                var overlapMapped = NoteMapper.Map(overlapNotes, 0, tiandian.BaseOctave, foldOctave: true);
+                Check("折八度：同声部后续折八度音落到同键时不被误吞",
+                    NoteMapper.Playable(overlapMapped.Notes).Count == 2,
+                    $"可弹 {NoteMapper.Playable(overlapMapped.Notes).Count}/2");
+            }
         }
         finally
         {

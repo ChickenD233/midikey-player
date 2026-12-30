@@ -70,8 +70,9 @@
 
     <DockPanel x:Name="MainBody" Margin="14">
 
-    <Border DockPanel.Dock="Bottom" Margin="0,6,0,0" Padding="10,4" CornerRadius="8"
-            ZIndex="20" Background="{DynamicResource BrushSurfaceAlt}">
+    <Border DockPanel.Dock="Bottom" Margin="0,8,0,0" Padding="12,5" CornerRadius="8"
+            ZIndex="20" Background="{DynamicResource BrushSurface}"
+            BorderBrush="{DynamicResource BrushBorder}" BorderThickness="1">
       <TextBlock x:Name="TxtLastMsg" FontSize="{DynamicResource FontCaption}"
                  Foreground="{DynamicResource BrushTextSecondary}"
                  TextTrimming="CharacterEllipsis" Text="就绪"/>
@@ -95,42 +96,47 @@
 
     <Grid x:Name="LeftColumn" Grid.Column="0" Width="440" RowDefinitions="Auto,Auto,Auto,Auto,Auto,*">
 
-      <Border Grid.Row="0" Classes="card">
+      <Border Grid.Row="0" Classes="card" Padding="12,10">
         <Grid ColumnDefinitions="Auto,*">
           <SplitButton x:Name="BtnOpen" Content="打开 MIDI 文件" Click="BtnOpen_Click"
-                       Padding="14,7" FontSize="{DynamicResource FontBody}" VerticalAlignment="Center"
+                       Padding="14,8" FontSize="{DynamicResource FontBody}" VerticalAlignment="Center"
                        ToolTip.Tip="左边选文件，右边 ▾ 选文件夹。支持 .mid / .midi / .kar / .rmi">
             <SplitButton.Flyout>
               <MenuFlyout Placement="BottomEdgeAlignedLeft"/>
             </SplitButton.Flyout>
           </SplitButton>
-          <TextBlock Grid.Column="1" x:Name="LblFile" VerticalAlignment="Center"
-                     Margin="12,0,0,0" Text="未选择文件" Classes="caption"
-                     TextTrimming="CharacterEllipsis"/>
+          <Border Grid.Column="1" Margin="10,0,0,0" Padding="10,6" CornerRadius="8"
+                  Background="{DynamicResource BrushSurfaceSunken}"
+                  BorderBrush="{DynamicResource BrushBorder}" BorderThickness="1"
+                  VerticalAlignment="Center">
+            <TextBlock x:Name="LblFile" VerticalAlignment="Center"
+                       Text="未选择文件" FontSize="{DynamicResource FontSmall}" FontWeight="SemiBold"
+                       Foreground="{DynamicResource BrushText}"
+                       TextTrimming="CharacterEllipsis"/>
+          </Border>
         </Grid>
       </Border>
 
-      <Border x:Name="FolderCard" Grid.Row="1" Classes="card" Margin="{DynamicResource CardGap}"
+    <Border x:Name="FolderCard" Grid.Row="1" Classes="card" Margin="{DynamicResource CardGap}"
               Padding="12,10" IsVisible="False">
         <Grid RowDefinitions="Auto,Auto,*">
           <Grid ColumnDefinitions="*,Auto">
-            <TextBlock Grid.Column="0" x:Name="TxtFolderName" Text="" FontSize="{DynamicResource FontSmall}"
+            <TextBlock Grid.Column="0" x:Name="TxtFolderName" Text="" FontSize="{DynamicResource FontBody}"
                        FontWeight="SemiBold" VerticalAlignment="Center"
-                       TextTrimming="CharacterEllipsis" ToolTip.Tip="当前列出曲目的文件夹"/>
-            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" Margin="8,0,0,0">
-              <Button x:Name="BtnFolderUp" Content="上一级"
-                      FontSize="{DynamicResource FontCaption}" Padding="10,3" Classes="secondary"
-                      Click="FolderUp_Click"
-                      ToolTip.Tip="回到上一层文件夹"/>
-              <Button x:Name="BtnFolderRefresh" Content="刷新"
-                      FontSize="{DynamicResource FontCaption}" Padding="10,3" Classes="secondary"
-                      Click="FolderRefresh_Click"
-                      ToolTip.Tip="重新读取这个文件夹"/>
-              <Button x:Name="BtnFolderClose" Content="关闭"
-                      FontSize="{DynamicResource FontCaption}" Padding="10,3" Classes="secondary"
-                      Click="FolderClose_Click"
-                      ToolTip.Tip="收起曲库并清掉记住的目录"/>
-            </StackPanel>
+                       TextTrimming="CharacterEllipsis" ToolTip.Tip="当前曲库文件夹"/>
+            <Border Grid.Column="1" Classes="toolGroup" Margin="8,0,0,0">
+              <StackPanel Orientation="Horizontal" Spacing="2">
+                <Button x:Name="BtnFolderUp" Content="上一级" Classes="toolBtn"
+                        Click="FolderUp_Click"
+                        ToolTip.Tip="回到上一层文件夹"/>
+                <Button x:Name="BtnFolderRefresh" Content="刷新" Classes="toolBtn"
+                        Click="FolderRefresh_Click"
+                        ToolTip.Tip="重新读取这个文件夹"/>
+                <Button x:Name="BtnFolderClose" Content="关闭" Classes="toolBtn"
+                        Click="FolderClose_Click"
+                        ToolTip.Tip="收起曲库并清掉记住的目录"/>
+              </StackPanel>
+            </Border>
           </Grid>
 
           <TextBox x:Name="TxtFolderSearch" Grid.Row="1" Margin="0,6,0,6"
@@ -148,7 +154,7 @@
             <TextBlock x:Name="TxtFolderEmpty" IsVisible="False"
                        HorizontalAlignment="Center" VerticalAlignment="Center" Margin="12,10"
                        Classes="caption" TextWrapping="Wrap" TextAlignment="Center"
-                       Text="这个文件夹里没有找到 MIDI 文件或子文件夹。"/>
+                       Text="此文件夹没有 MIDI 文件"/>
           </Grid>
         </Grid>
       </Border>
@@ -192,7 +198,7 @@
             <TextBlock x:Name="TxtPlaylistEmpty" IsVisible="False"
                        HorizontalAlignment="Center" VerticalAlignment="Center" Margin="12,10"
                        Classes="caption" TextWrapping="Wrap" TextAlignment="Center"
-                       Text="点「管理…」新建一份歌单。"/>
+                       Text="点「管理…」新建歌单"/>
           </Grid>
         </Grid>
       </Border>
@@ -207,29 +213,26 @@
         <Border/>
       </Border>
 
-      <Border x:Name="TrackCard" Grid.Row="5" Classes="card" Margin="{DynamicResource CardGap}" Padding="0">
+      <Border x:Name="TrackCard" Grid.Row="5" Classes="card" Margin="{DynamicResource CardGap}" Padding="0" ClipToBounds="True">
         <Grid RowDefinitions="Auto,*">
           <Border Classes="tableHead">
-            <Grid ColumnDefinitions="22,24,26,52,46,*,46,36,66">
+            <Grid ColumnDefinitions="18,30,36,48,66,*,52,68">
               <TextBlock Text="" FontSize="{DynamicResource FontMicro}"/>
               <TextBlock Grid.Column="1" Text="合" FontSize="{DynamicResource FontCaption}" Classes="sectionLabel"
-                         Padding="2,7" FontWeight="SemiBold"
+                         Padding="4,7" FontWeight="SemiBold" HorizontalAlignment="Center"
                          ToolTip.Tip="勾选多个声部一起演奏。编号=优先级，小的先演奏"/>
               <TextBlock Grid.Column="2" Text="轨" FontSize="{DynamicResource FontCaption}" Classes="sectionLabel"
-                         Padding="4,7" FontWeight="SemiBold"/>
+                         Padding="6,7" FontWeight="SemiBold" HorizontalAlignment="Center"/>
               <TextBlock Grid.Column="3" Text="声道" FontSize="{DynamicResource FontCaption}" Classes="sectionLabel"
-                         Padding="4,7" FontWeight="SemiBold"/>
-              <TextBlock Grid.Column="4" Text="声部" FontSize="{DynamicResource FontCaption}" Classes="sectionLabel"
-                         Padding="4,7" FontWeight="SemiBold"
-                         ToolTip.Tip="声部依据音色号与轨名，疑似为推断"/>
+                         Padding="6,7" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+              <TextBlock Grid.Column="4" Text="时长" FontSize="{DynamicResource FontCaption}" Classes="sectionLabel"
+                         Padding="6,7" FontWeight="SemiBold"/>
               <TextBlock Grid.Column="5" Text="乐器 / 名称" FontSize="{DynamicResource FontCaption}" Classes="sectionLabel"
-                         Padding="4,7" FontWeight="SemiBold"/>
-              <TextBlock Grid.Column="6" Text="时长" FontSize="{DynamicResource FontCaption}" Classes="sectionLabel"
-                         Padding="4,7" FontWeight="SemiBold"/>
-              <TextBlock Grid.Column="7" Text="音符" FontSize="{DynamicResource FontCaption}" Classes="sectionLabel"
-                         Padding="4,7" FontWeight="SemiBold"/>
-              <TextBlock Grid.Column="8" Text="音域" FontSize="{DynamicResource FontCaption}" Classes="sectionLabel"
-                         Padding="4,7" FontWeight="SemiBold"/>
+                         Padding="6,7" FontWeight="SemiBold"/>
+              <TextBlock Grid.Column="6" Text="音符" FontSize="{DynamicResource FontCaption}" Classes="sectionLabel"
+                         Padding="6,7" FontWeight="SemiBold" HorizontalAlignment="Right"/>
+              <TextBlock Grid.Column="7" Text="音域" FontSize="{DynamicResource FontCaption}" Classes="sectionLabel"
+                         Padding="10,7,6,7" FontWeight="SemiBold"/>
             </Grid>
           </Border>
           <Grid Grid.Row="1">
@@ -242,8 +245,8 @@
               </ListBox.Styles>
               <ListBox.ItemTemplate>
                 <DataTemplate>
-                  <Grid ColumnDefinitions="22,24,26,52,46,*,46,36,66" MinHeight="30">
-                    <TextBlock Text="{Binding MixRank}" FontSize="{DynamicResource FontMicro}" Foreground="{DynamicResource BrushInfoText}"
+                  <Grid ColumnDefinitions="18,30,36,48,66,*,52,68" MinHeight="34">
+                    <TextBlock Text="{Binding MixRank}" FontFamily="{DynamicResource FontMono}" FontSize="{DynamicResource FontMicro}" Foreground="{DynamicResource BrushInfoText}"
                                FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"
                                IsVisible="{Binding IsMix}"/>
                     <TextBlock Text="●" FontSize="{DynamicResource FontMicro}" Foreground="{DynamicResource BrushAccent}"
@@ -253,28 +256,20 @@
                               HorizontalAlignment="Center" VerticalAlignment="Center"
                               Checked="Mix_Changed" Unchecked="Mix_Changed"
                               ToolTip.Tip="勾选加入合奏，顺序就是编号"/>
-                    <TextBlock Grid.Column="2" Text="{Binding TrackLabel}" VerticalAlignment="Center"
-                               Padding="4,3" FontSize="{DynamicResource FontSmall}"/>
-                    <TextBlock Grid.Column="3" Text="{Binding ChannelLabel}" VerticalAlignment="Center"
-                               Padding="4,3" FontSize="{DynamicResource FontSmall}"/>
-                    <Border Grid.Column="4" CornerRadius="4" Padding="4,1" Margin="2,0"
-                            VerticalAlignment="Center" HorizontalAlignment="Left"
-                            Background="{Binding RoleBrush}" Opacity="{Binding RoleActive, Converter={StaticResource ActiveOpacity}}"
-                            ToolTip.Tip="{Binding RoleTip}"
-                            ToolTip.ShowDelay="200">
-                      <TextBlock Text="{Binding RoleTag}" FontSize="{DynamicResource FontMicro}"
-                                 Foreground="{Binding RoleTextBrush}" FontWeight="SemiBold"/>
-                    </Border>
-                    <TextBlock Grid.Column="5" Text="{Binding Name}" VerticalAlignment="Center"
-                               Padding="4,3" FontSize="{DynamicResource FontSmall}" TextTrimming="CharacterEllipsis"
+                    <TextBlock Grid.Column="2" Text="{Binding TrackLabel}" FontFamily="{DynamicResource FontMono}" VerticalAlignment="Center"
+                               HorizontalAlignment="Center" Padding="6,3" FontSize="{DynamicResource FontSmall}"/>
+                    <TextBlock Grid.Column="3" Text="{Binding ChannelLabel}" FontFamily="{DynamicResource FontMono}" VerticalAlignment="Center"
+                               HorizontalAlignment="Center" Padding="6,3" FontSize="{DynamicResource FontSmall}"/>
+                    <TextBlock Grid.Column="4" Text="{Binding DurationText}" FontFamily="{DynamicResource FontMono}" VerticalAlignment="Center"
+                               Padding="6,3" FontSize="{DynamicResource FontCaption}" Classes="sectionLabel"/>
+                    <TextBlock Grid.Column="5" Text="{Binding Name}" VerticalAlignment="Center" FontWeight="Medium"
+                               Padding="6,3" FontSize="{DynamicResource FontSmall}" TextTrimming="CharacterEllipsis"
                                Foreground="{Binding VoiceBrush}"
                                ToolTip.Tip="{Binding NameTip}"/>
-                    <TextBlock Grid.Column="6" Text="{Binding DurationText}" VerticalAlignment="Center"
-                               Padding="4,3" FontSize="{DynamicResource FontCaption}" Classes="sectionLabel"/>
-                    <TextBlock Grid.Column="7" Text="{Binding NoteCount}" VerticalAlignment="Center"
-                               Padding="4,3" FontSize="{DynamicResource FontSmall}" HorizontalAlignment="Center"/>
-                    <TextBlock Grid.Column="8" Text="{Binding RangeLabel}" VerticalAlignment="Center"
-                               Padding="4,3" FontSize="{DynamicResource FontSmall}"
+                    <TextBlock Grid.Column="6" Text="{Binding NoteCount}" FontFamily="{DynamicResource FontMono}" VerticalAlignment="Center"
+                               Padding="6,3" FontSize="{DynamicResource FontSmall}" HorizontalAlignment="Right"/>
+                    <TextBlock Grid.Column="7" Text="{Binding RangeLabel}" FontFamily="{DynamicResource FontMono}" VerticalAlignment="Center"
+                               Padding="10,3,6,3" FontSize="{DynamicResource FontCaption}"
                                TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding RangeLabel}"/>
                   </Grid>
                 </DataTemplate>
@@ -284,7 +279,7 @@
                        HorizontalAlignment="Center" VerticalAlignment="Center"
                        TextAlignment="Center" TextWrapping="Wrap" Margin="24"
                        Classes="caption" LineHeight="22"
-                       Text="还没有载入曲目&#x0a;点「打开 MIDI 文件 / 文件夹」选一首，再点一行作为主旋律"/>
+                       Text="还没有载入曲目&#x0a;打开 MIDI 文件，再点一行选主旋律"/>
           </Grid>
         </Grid>
       </Border>
@@ -311,45 +306,49 @@
                      Foreground="{DynamicResource BrushInfoText}"
                      LineHeight="20" Text=""/>
         </Border>
-        <Border Classes="card">
-          <StackPanel Spacing="4">
-            <TextBlock x:Name="LblStatus" FontSize="{DynamicResource FontTitle}" FontWeight="Bold"
-                       Foreground="{DynamicResource BrushSuccess}"
-                       TextAlignment="Center" Text="" TextWrapping="Wrap"/>
-            <TextBlock x:Name="LblMelody" TextWrapping="Wrap" LineHeight="18"
-                       FontSize="{DynamicResource FontSmall}" Foreground="{DynamicResource BrushTextSecondary}"
-                       TextAlignment="Center"
-                       Text="打开 MIDI 文件，再在左侧点一行作为主旋律"/>
+        <Border Classes="card" Padding="14,10" Margin="0,0,0,10">
+          <StackPanel Spacing="6">
+            <Grid ColumnDefinitions="*,Auto" MinHeight="34">
+              <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center" Margin="0,0,12,0">
+                <TextBlock x:Name="LblStatus" FontSize="15" FontWeight="SemiBold"
+                           Foreground="{DynamicResource BrushSuccess}"
+                           Text="" TextTrimming="CharacterEllipsis"/>
+                <TextBlock x:Name="LblMelody" TextTrimming="CharacterEllipsis"
+                           FontSize="{DynamicResource FontSmall}" Foreground="{DynamicResource BrushTextSecondary}"
+                           Text="请先打开 MIDI 文件"/>
+              </StackPanel>
 
-            <StackPanel x:Name="PreflightRow" Orientation="Horizontal" Spacing="12"
-                        HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,2,0,0">
-              <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center"
-                          ToolTip.Tip="目标程序提权时本程序也要提权">
-                <TextBlock x:Name="TxtCheckAdminMark" Text="–" FontSize="{DynamicResource FontBody}" FontWeight="Bold"
-                           Foreground="{DynamicResource BrushTextMuted}" VerticalAlignment="Center"/>
-                <TextBlock x:Name="TxtCheckAdmin" Text="管理员" FontSize="{DynamicResource FontSmall}" VerticalAlignment="Center"/>
+              <StackPanel Grid.Column="1" x:Name="PreflightRow" Orientation="Horizontal" Spacing="10"
+                          HorizontalAlignment="Right" VerticalAlignment="Center">
+                <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center"
+                            ToolTip.Tip="目标程序提权时本程序也要提权">
+                  <TextBlock x:Name="TxtCheckAdminMark" Text="–" FontSize="{DynamicResource FontBody}" FontWeight="Bold"
+                             Foreground="{DynamicResource BrushTextMuted}" VerticalAlignment="Center"/>
+                  <TextBlock x:Name="TxtCheckAdmin" Text="管理员" FontSize="{DynamicResource FontSmall}" VerticalAlignment="Center"/>
+                </StackPanel>
+                <Button x:Name="BtnElevate" Content="以管理员重启" FontSize="{DynamicResource FontCaption}" Padding="8,3"
+                        Classes="secondary" VerticalAlignment="Center" Click="BtnElevate_Click" IsVisible="False"
+                        ToolTip.Tip="目标程序提权时才需要"/>
+                <Border Width="1" Height="12" Background="{DynamicResource BrushBorderStrong}" VerticalAlignment="Center"/>
+                <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center"
+                            ToolTip.Tip="中文输入状态会截走按键，切英文即可">
+                  <TextBlock x:Name="TxtCheckImeMark" Text="–" FontSize="{DynamicResource FontBody}" FontWeight="Bold"
+                             Foreground="{DynamicResource BrushTextMuted}" VerticalAlignment="Center"/>
+                  <TextBlock x:Name="TxtCheckIme" Text="输入法" FontSize="{DynamicResource FontSmall}" VerticalAlignment="Center"/>
+                </StackPanel>
+                <Button x:Name="BtnRecheck" Content="刷新" Classes="toolBtn"
+                        VerticalAlignment="Center" Click="BtnRecheck_Click"
+                        ToolTip.Tip="重新检测权限与输入法"/>
               </StackPanel>
-              <Button x:Name="BtnElevate" Content="以管理员重启" FontSize="{DynamicResource FontCaption}" Padding="10,3"
-                      Classes="secondary" VerticalAlignment="Center" Click="BtnElevate_Click" IsVisible="False"
-                      ToolTip.Tip="目标程序提权时才需要"/>
-              <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center"
-                          ToolTip.Tip="中文输入状态会截走按键，切英文即可">
-                <TextBlock x:Name="TxtCheckImeMark" Text="–" FontSize="{DynamicResource FontBody}" FontWeight="Bold"
-                           Foreground="{DynamicResource BrushTextMuted}" VerticalAlignment="Center"/>
-                <TextBlock x:Name="TxtCheckIme" Text="输入法" FontSize="{DynamicResource FontSmall}" VerticalAlignment="Center"/>
-              </StackPanel>
-              <Button x:Name="BtnRecheck" Content="刷新" FontSize="{DynamicResource FontCaption}" Padding="10,3"
-                      Classes="secondary" VerticalAlignment="Center" Click="BtnRecheck_Click"
-                      ToolTip.Tip="重新检测权限与输入法"/>
-            </StackPanel>
+            </Grid>
 
             <TextBlock x:Name="TxtCheckHint" IsVisible="False" Classes="caption"
-                       Foreground="{DynamicResource BrushWarn}" TextAlignment="Center" TextWrapping="Wrap"/>
-            <TextBlock x:Name="LblWarn" TextWrapping="Wrap" TextAlignment="Center"
+                       Foreground="{DynamicResource BrushWarn}" TextWrapping="Wrap"/>
+            <TextBlock x:Name="LblWarn" TextWrapping="Wrap"
                        FontSize="{DynamicResource FontSmall}" Text=""
                        PointerPressed="LblWarn_PointerPressed"
                        ToolTip.Tip="点开看被跳过的音"/>
-            <TextBlock x:Name="TxtEditMark" IsVisible="False" TextWrapping="Wrap" TextAlignment="Center"
+            <TextBlock x:Name="TxtEditMark" IsVisible="False" TextWrapping="Wrap"
                        FontSize="{DynamicResource FontSmall}" FontWeight="SemiBold"
                        Foreground="{DynamicResource BrushWarn}"
                        Text="⚠ 有未导出的改动，请先导出 MIDI"/>
@@ -360,45 +359,43 @@
       <Border x:Name="EditorArea" Grid.Row="1" Classes="card" ClipToBounds="True">
         <Grid ColumnDefinitions="*,Auto" ClipToBounds="True">
           <Grid Grid.Column="0" RowDefinitions="Auto,*,Auto" ClipToBounds="True">
-          <Grid Grid.Row="0" RowDefinitions="Auto,Auto" Margin="0,0,0,6">
+          <Grid Grid.Row="0" RowDefinitions="Auto,Auto" Margin="0,0,0,8">
             <Grid Grid.Row="0" ColumnDefinitions="Auto,Auto,*,Auto">
-              <TextBlock Grid.Column="0" Text="MIDI 编辑" Classes="sectionLabel" FontWeight="SemiBold"
-                         VerticalAlignment="Center" Margin="0,0,8,0"/>
-              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                <Button x:Name="BtnUndo" Content="撤销" FontSize="{DynamicResource FontCaption}" Padding="10,3"
-                        Classes="secondary" Click="Undo_Click" ToolTip.Tip="Ctrl+Z"/>
-                <Button x:Name="BtnRedo" Content="重做" FontSize="{DynamicResource FontCaption}" Padding="10,3"
-                        Classes="secondary" Click="Redo_Click" ToolTip.Tip="Ctrl+Y 或 Ctrl+Shift+Z"/>
-                <Button x:Name="BtnDeleteNote" Content="删除所选" FontSize="{DynamicResource FontCaption}" Padding="10,3"
-                        Classes="secondary" Click="DeleteNote_Click" ToolTip.Tip="也可以按 Delete 键，或右键点音符"/>
-              </StackPanel>
-              <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                <Border Width="1" Height="18" Background="{DynamicResource BrushBorder}" Margin="0,0,10,0"/>
-                <TextBlock x:Name="TxtZoom" Classes="value" VerticalAlignment="Center" MinWidth="40"
-                           TextAlignment="Right" Text="100%"
-                           ToolTip.Tip="整首歌刚好铺满 = 100%"/>
-                <Button x:Name="BtnZoomOut" Content="缩小" FontSize="{DynamicResource FontCaption}" Padding="10,3"
-                        Classes="secondary" Click="ZoomOut_Click" ToolTip.Tip="也可以滚轮向下"/>
-                <Button x:Name="BtnZoomIn" Content="放大" FontSize="{DynamicResource FontCaption}" Padding="10,3"
-                        Classes="secondary" Click="ZoomIn_Click" ToolTip.Tip="滚轮缩放，Shift+滚轮平移"/>
-                <Button x:Name="BtnZoomFit" Content="全曲" FontSize="{DynamicResource FontCaption}" Padding="10,3"
-                        Classes="secondary" Click="ZoomFit_Click" ToolTip.Tip="缩放到整首歌"/>
-              </StackPanel>
+              <TextBlock Grid.Column="0" Text="MIDI 编辑" FontSize="{DynamicResource FontBody}" FontWeight="SemiBold"
+                         Foreground="{DynamicResource BrushText}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+              <Border Grid.Column="1" Classes="toolGroup" VerticalAlignment="Center">
+                <StackPanel Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+                  <Button x:Name="BtnUndo" Content="撤销" Classes="toolBtn" Click="Undo_Click" ToolTip.Tip="Ctrl+Z"/>
+                  <Button x:Name="BtnRedo" Content="重做" Classes="toolBtn" Click="Redo_Click" ToolTip.Tip="Ctrl+Y 或 Ctrl+Shift+Z"/>
+                  <Button x:Name="BtnDeleteNote" Content="删除所选" Classes="toolBtn" Click="DeleteNote_Click" ToolTip.Tip="也可以按 Delete 键，或右键点音符"/>
+                </StackPanel>
+              </Border>
+              <Border Grid.Column="3" Classes="toolGroup" VerticalAlignment="Center">
+                <StackPanel Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+                  <TextBlock x:Name="TxtZoom" Classes="monoValue" VerticalAlignment="Center" MinWidth="44"
+                             Padding="6,0,4,0" TextAlignment="Right" Text="100%"
+                             ToolTip.Tip="整首歌刚好铺满 = 100%"/>
+                  <Border Width="1" Height="14" Background="{DynamicResource BrushBorder}" Margin="2,0"/>
+                  <Button x:Name="BtnZoomOut" Content="缩小" Classes="toolBtn" Click="ZoomOut_Click" ToolTip.Tip="也可以滚轮向下"/>
+                  <Button x:Name="BtnZoomIn" Content="放大" Classes="toolBtn" Click="ZoomIn_Click" ToolTip.Tip="滚轮缩放，Shift+滚轮平移"/>
+                  <Button x:Name="BtnZoomFit" Content="全曲" Classes="toolBtn" Click="ZoomFit_Click" ToolTip.Tip="缩放到整首歌"/>
+                </StackPanel>
+              </Border>
             </Grid>
             <Grid Grid.Row="1" ColumnDefinitions="*,Auto" Margin="0,6,0,0">
-              <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+              <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
                 <CheckBox x:Name="ChkSnap" Content="吸附 0.1s" IsChecked="True" VerticalAlignment="Center"
                           FontSize="{DynamicResource FontCaption}" IsCheckedChanged="Snap_Changed"
                           ToolTip.Tip="拖动与加音按 0.1 秒对齐"/>
                 <CheckBox x:Name="ChkFollow" Content="跟随播放" IsChecked="True" VerticalAlignment="Center"
                           FontSize="{DynamicResource FontCaption}"
                           ToolTip.Tip="卷帘跟随播放头滚动"/>
-              <Button x:Name="BtnExportMidi" Content="导出 MIDI…" FontSize="{DynamicResource FontCaption}" Padding="10,3"
-                      Classes="secondary" Click="ExportMidi_Click"
-                      ToolTip.Tip="写出当前谱面" Margin="8,0,0,0"/>
+                <Button x:Name="BtnExportMidi" Content="导出 MIDI…" FontSize="{DynamicResource FontCaption}" Padding="10,4"
+                        Classes="secondary" Click="ExportMidi_Click"
+                        ToolTip.Tip="写出当前谱面" Margin="4,0,0,0"/>
               </StackPanel>
               <Button Grid.Column="1" x:Name="BtnHelp" Content="帮助"
-                      FontSize="{DynamicResource FontCaption}" Padding="10,3" Margin="8,0,0,0"
+                      FontSize="{DynamicResource FontCaption}" Padding="10,4" Margin="8,0,0,0"
                       Classes="secondary" Click="Help_Click"
                       ToolTip.Tip="显示或收起右侧说明"/>
             </Grid>
@@ -406,14 +403,15 @@
           <local:PianoRoll x:Name="Roll" Grid.Row="1" MinHeight="90" Margin="0,0,0,10"
                            ClipToBounds="True"
                            ToolTip.Tip="拖动改谱，操作见右侧帮助"/>
-          <Grid Grid.Row="2" RowDefinitions="Auto,Auto">
+          <Border Grid.Row="2" Classes="transportDeck">
+          <Grid RowDefinitions="Auto,Auto">
             <WrapPanel Grid.Row="0" ItemSpacing="10" LineSpacing="6" VerticalAlignment="Center">
               <Button x:Name="BtnPlay" Content="▶ 播放 (F6)" Click="BtnPlay_Click"
-                      Classes="accent" FontSize="{DynamicResource FontTitle}" Padding="20,8" IsEnabled="False"/>
+                      Classes="accent" FontSize="{DynamicResource FontTitle}" Padding="22,8" IsEnabled="False"/>
               <Button x:Name="BtnStop" Content="■ 停止" Click="BtnStop_Click"
-                      Classes="secondary" FontSize="{DynamicResource FontTitle}" Padding="20,8" IsEnabled="False"/>
+                      Classes="secondary" FontSize="{DynamicResource FontTitle}" Padding="18,8" IsEnabled="False"/>
               <Button x:Name="BtnPreview" Content="试听" Click="Preview_Click"
-                      Classes="secondary" FontSize="{DynamicResource FontTitle}" Padding="20,8"
+                      Classes="secondary" FontSize="{DynamicResource FontTitle}" Padding="18,8"
                       ToolTip.Tip="只放声音，不发按键"/>
               <Button x:Name="BtnPlayMode" Content="▶ 顺序播放 ▾" FontSize="{DynamicResource FontBody}" Padding="12,8"
                       Classes="secondary" ToolTip.Tip="点开选演奏模式">
@@ -468,17 +466,19 @@
                 </Button.Flyout>
               </Button>
               <TextBlock x:Name="TxtHotHint" Classes="sectionLabel" VerticalAlignment="Center"
-                         Text="F6：开始 / 暂停 / 继续"/>
+                         Text="F6 播放 / 暂停"/>
             </WrapPanel>
-            <Grid Grid.Row="1" ColumnDefinitions="*,Auto,Auto" Margin="0,8,0,0">
+            <Grid Grid.Row="1" ColumnDefinitions="*,Auto" Margin="0,4,0,0">
               <Slider x:Name="SliderProgress" VerticalAlignment="Center" Margin="0,0,10,0"
                       Minimum="0" Maximum="1" Value="0" IsEnabled="False"/>
-              <TextBlock Grid.Column="1" x:Name="TxtTime" Classes="value" Width="112" TextAlignment="Right"
-                         TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Text="0.0 / 0.0 s"/>
-              <TextBlock Grid.Column="2" x:Name="TxtSeekNote" Classes="value" Width="128" Margin="12,0,0,0"
-                         TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Text="—"/>
+              <Border Grid.Column="1" Classes="readoutPill" VerticalAlignment="Center">
+                <TextBlock x:Name="TxtTime" Classes="monoValue" FontWeight="SemiBold"
+                           Foreground="{DynamicResource BrushText}" Width="108" TextAlignment="Right"
+                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Text="0.0 / 0.0 s"/>
+              </Border>
             </Grid>
           </Grid>
+          </Border>
           </Grid>
 
           <Border x:Name="RollHelp" Grid.Column="1" Width="248" Margin="12,0,0,0" Padding="10,8"
@@ -490,7 +490,7 @@
                            FontSize="{DynamicResource FontCaption}"/>
                 <TextBlock FontSize="{DynamicResource FontCaption}" TextWrapping="Wrap" LineHeight="15"
                            Foreground="{DynamicResource BrushTextSecondary}"
-                           Text="卷帘颜色 = 左侧声轨列表的颜色，一轨一色。灰条 = 当前方案里没有对应的键，演奏与试听都会跳过。"/>
+                           Text="颜色对应左侧声轨，灰条无对应键（自动跳过）。"/>
               </StackPanel>
               <ScrollViewer Grid.Row="1" Margin="0,6,0,0" VerticalScrollBarVisibility="Auto">
                 <Grid ColumnDefinitions="Auto,Auto">
@@ -507,7 +507,7 @@
         </Grid>
       </Border>
 
-      <Border x:Name="BottomSplitter" Grid.Row="2" Height="22" Classes="splitter"
+      <Border x:Name="BottomSplitter" Grid.Row="2" Height="12" Classes="splitter"
               Background="Transparent" Cursor="SizeNorthSouth"
               ToolTip.Tip="上下拖动，调整编辑区与参数区的高度"
               PointerPressed="BottomSplitter_PointerPressed"
@@ -519,83 +519,86 @@
 
       <StackPanel x:Name="OptionsArea" Grid.Row="3" Spacing="8">
 
-        <Border Classes="card" Padding="14,10">
-          <StackPanel Spacing="6">
+        <Border Classes="card" Padding="14,7">
+          <StackPanel Spacing="4">
 
             <Grid ColumnDefinitions="*,Auto">
-              <TextBlock Grid.Column="0" Text="演奏与谱面" Classes="sectionLabel"
-                         FontSize="{DynamicResource FontSmall}" FontWeight="SemiBold"
-                         VerticalAlignment="Center"/>
-              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                <TextBlock x:Name="TxtKeymapName" Classes="caption" MaxWidth="220" VerticalAlignment="Center"
+              <TextBlock Grid.Column="0" Text="演奏与谱面" FontSize="{DynamicResource FontBody}" FontWeight="SemiBold"
+                         Foreground="{DynamicResource BrushText}" VerticalAlignment="Center"/>
+              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                <TextBlock x:Name="TxtKeymapName" FontSize="{DynamicResource FontCaption}"
+                           Foreground="{DynamicResource BrushTextSecondary}" MaxWidth="220" VerticalAlignment="Center"
                            TextTrimming="CharacterEllipsis" ToolTip.Tip="当前键位方案"/>
                 <Button x:Name="BtnSettings" Content="设置…" FontSize="{DynamicResource FontSmall}"
-                        Padding="14,5" Classes="secondary" VerticalAlignment="Center" Click="Settings_Click"
+                        Padding="12,4" Classes="secondary" VerticalAlignment="Center" Click="Settings_Click"
                         ToolTip.Tip="打开设置"/>
               </StackPanel>
             </Grid>
 
-            <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto" RowSpacing="4">
-              <StackPanel Grid.Row="0" Grid.Column="0" Orientation="Horizontal" Spacing="8">
-                <TextBlock Text="速度" Classes="label" MinWidth="34" VerticalAlignment="Center"/>
-                <Slider x:Name="SliderSpeed" Width="96" Minimum="10" Maximum="400" Value="100"
-                        TickFrequency="5" ValueChanged="SpeedChanged"
-                        VerticalAlignment="Center"
-                        ToolTip.Tip="10% 到 400%"/>
-                <TextBox x:Name="TxtSpeed" Text="100%" Classes="valueBox" Width="54" VerticalAlignment="Center"
-                         GotFocus="NumberInput_GotFocus" KeyDown="NumberInput_KeyDown" LostFocus="NumberInput_LostFocus"
-                         ToolTip.Tip="点数字直接输入，10 到 400"/>
-              </StackPanel>
+            <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" RowSpacing="5" ColumnSpacing="10">
+              <Border Grid.Row="0" Grid.Column="0" Classes="paramTile">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <TextBlock Text="速度" Classes="label" FontWeight="Medium" MinWidth="32" VerticalAlignment="Center"/>
+                  <Slider x:Name="SliderSpeed" Width="104" Minimum="10" Maximum="400" Value="100"
+                          TickFrequency="5" ValueChanged="SpeedChanged"
+                          VerticalAlignment="Center"
+                          ToolTip.Tip="10% 到 400%"/>
+                  <TextBox x:Name="TxtSpeed" Text="100%" Classes="valueBox" Width="56" VerticalAlignment="Center"
+                           GotFocus="NumberInput_GotFocus" KeyDown="NumberInput_KeyDown" LostFocus="NumberInput_LostFocus"
+                           ToolTip.Tip="点数字直接输入，10 到 400"/>
+                </StackPanel>
+              </Border>
 
-              <StackPanel Grid.Row="0" Grid.Column="1" Orientation="Horizontal" Spacing="8" Margin="12,0,0,0">
-                <TextBlock Text="移调" Classes="label" MinWidth="34" VerticalAlignment="Center"/>
-                <Slider x:Name="SliderTranspose" Width="96" Minimum="-24" Maximum="24" Value="0"
-                        TickFrequency="1" IsSnapToTickEnabled="True" ValueChanged="SpeedChanged"
-                        VerticalAlignment="Center"
-                        ToolTip.Tip="±24 半音"/>
-                <TextBox x:Name="TxtTranspose" Text="0" Classes="valueBox" Width="40" VerticalAlignment="Center"
-                         GotFocus="NumberInput_GotFocus" KeyDown="NumberInput_KeyDown" LostFocus="NumberInput_LostFocus"
-                         ToolTip.Tip="点数字直接输入，-24 到 24"/>
-              </StackPanel>
+              <Border Grid.Row="0" Grid.Column="1" Classes="paramTile">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <TextBlock Text="移调" Classes="label" FontWeight="Medium" MinWidth="32" VerticalAlignment="Center"/>
+                  <Slider x:Name="SliderTranspose" Width="104" Minimum="-24" Maximum="24" Value="0"
+                          TickFrequency="1" IsSnapToTickEnabled="True" ValueChanged="SpeedChanged"
+                          VerticalAlignment="Center"
+                          ToolTip.Tip="±24 半音"/>
+                  <TextBox x:Name="TxtTranspose" Text="0" Classes="valueBox" Width="44" VerticalAlignment="Center"
+                           GotFocus="NumberInput_GotFocus" KeyDown="NumberInput_KeyDown" LostFocus="NumberInput_LostFocus"
+                           ToolTip.Tip="点数字直接输入，-24 到 24"/>
+                </StackPanel>
+              </Border>
 
-              <StackPanel Grid.Row="1" Grid.Column="0" Orientation="Horizontal" Spacing="8">
-                <TextBlock Text="倒计时" Classes="label" MinWidth="46" VerticalAlignment="Center"/>
-                <ComboBox x:Name="CountdownCombo" Width="104" FontSize="{DynamicResource FontSmall}" SelectedIndex="1"
+              <StackPanel Grid.Row="1" Grid.Column="0" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                <TextBlock Text="倒计时" Classes="label" MinWidth="44" VerticalAlignment="Center"/>
+                <ComboBox x:Name="CountdownCombo" Width="96" FontSize="{DynamicResource FontSmall}" SelectedIndex="1"
                           VerticalAlignment="Center" SelectionChanged="CountdownCombo_Changed"
                           ToolTip.Tip="开始前的等待秒数"/>
               </StackPanel>
 
-              <CheckBox Grid.Row="1" Grid.Column="1" x:Name="ChkAutoMinimize" Content="播放后自动最小化窗口"
-                        FontSize="{DynamicResource FontSmall}" Margin="12,0,0,0"
-                        IsChecked="True" VerticalAlignment="Center"
-                        ToolTip.Tip="开始播放后最小化窗口"
-                        IsCheckedChanged="AutoMinimize_Changed"/>
-
-              <CheckBox Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="2" x:Name="ChkFocusGuard"
-                        Content="焦点离开目标程序时自动暂停"
-                        FontSize="{DynamicResource FontSmall}" IsChecked="True" VerticalAlignment="Center"
-                        ToolTip.Tip="离开目标程序自动暂停"
-                        IsCheckedChanged="FocusGuard_Changed"/>
+              <WrapPanel Grid.Row="1" Grid.Column="1" ItemSpacing="12" LineSpacing="4" VerticalAlignment="Center">
+                <CheckBox x:Name="ChkAutoMinimize" Content="播放后最小化"
+                          FontSize="{DynamicResource FontSmall}"
+                          IsChecked="True" VerticalAlignment="Center"
+                          ToolTip.Tip="开始播放后最小化窗口"
+                          IsCheckedChanged="AutoMinimize_Changed"/>
+                <CheckBox x:Name="ChkFocusGuard"
+                          Content="失焦自动暂停"
+                          FontSize="{DynamicResource FontSmall}" IsChecked="True" VerticalAlignment="Center"
+                          ToolTip.Tip="焦点离开目标程序时自动暂停"
+                          IsCheckedChanged="FocusGuard_Changed"/>
+              </WrapPanel>
             </Grid>
 
-            <Border BorderThickness="0,1,0,0" BorderBrush="{DynamicResource BrushBorder}" Margin="0,2,0,0"/>
+            <Border BorderThickness="0,1,0,0" BorderBrush="{DynamicResource BrushBorder}"/>
 
-            <WrapPanel ItemSpacing="12" LineSpacing="8">
-              <TextBlock Text="谱面" Classes="sectionLabel" MinWidth="40"
+            <WrapPanel ItemSpacing="10" LineSpacing="6" VerticalAlignment="Center">
+              <TextBlock Text="谱面" Classes="sectionLabel" MinWidth="34"
                          FontSize="{DynamicResource FontSmall}" FontWeight="SemiBold"
                          VerticalAlignment="Center"/>
-              <Button x:Name="BtnResetEdits" Content="还原为自动" FontSize="{DynamicResource FontSmall}"
-                      Padding="10,5" Classes="secondary" VerticalAlignment="Center"
-                      Click="ResetEdits_Click"
-                      ToolTip.Tip="丢弃手动改动"/>
-              <Button x:Name="BtnAutoTranspose" Content="一键移调" FontSize="{DynamicResource FontSmall}"
-                      Padding="10,5" Classes="secondary" VerticalAlignment="Center"
-                      Click="BtnAutoTranspose_Click"
-                      ToolTip.Tip="让没键的音最少"/>
-              <Button x:Name="BtnNaturalTranspose" Content="自然音最多" FontSize="{DynamicResource FontSmall}"
-                      Padding="10,5" Classes="secondary" VerticalAlignment="Center"
-                      Click="BtnNaturalTranspose_Click"
-                      ToolTip.Tip="让最多音落在自然音上"/>
+              <Border Classes="toolGroup" VerticalAlignment="Center">
+                <StackPanel Orientation="Horizontal" Spacing="2">
+                  <Button x:Name="BtnResetEdits" Content="还原为自动" Classes="toolBtn"
+                          Click="ResetEdits_Click" ToolTip.Tip="丢弃手动改动"/>
+                  <Button x:Name="BtnAutoTranspose" Content="一键移调" Classes="toolBtn"
+                          Click="BtnAutoTranspose_Click" ToolTip.Tip="让没键的音最少"/>
+                  <Button x:Name="BtnNaturalTranspose" Content="自然音最多" Classes="toolBtn"
+                          Click="BtnNaturalTranspose_Click" ToolTip.Tip="让最多音落在自然音上"/>
+                </StackPanel>
+              </Border>
               <CheckBox x:Name="ChkTrimLead" Content="去开头空拍" FontSize="{DynamicResource FontSmall}"
                         IsChecked="True" VerticalAlignment="Center"
                         ToolTip.Tip="剪掉开头休止"

@@ -44,15 +44,17 @@
     </Style>
 
     <Style Selector="Button.capBlock">
-      <Setter Property="HorizontalContentAlignment" Value="Left"/>
-      <Setter Property="VerticalContentAlignment" Value="Top"/>
-      <Setter Property="Padding" Value="6,3,16,0"/>
+      <Setter Property="HorizontalAlignment" Value="Stretch"/>
+      <Setter Property="VerticalAlignment" Value="Stretch"/>
+      <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+      <Setter Property="VerticalContentAlignment" Value="Stretch"/>
+      <Setter Property="Padding" Value="7,5,7,6"/>
       <Setter Property="Cursor" Value="Hand"/>
     </Style>
     <Style Selector="Button.capBlock /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="Transparent"/>
       <Setter Property="BorderThickness" Value="0"/>
-      <Setter Property="CornerRadius" Value="8"/>
+      <Setter Property="CornerRadius" Value="9"/>
     </Style>
     <Style Selector="Button.capBlock:pointerover /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource BrushAccentSoft}"/>
@@ -79,19 +81,23 @@
       <Setter Property="FontSize" Value="{DynamicResource FontTitle}"/>
       <Setter Property="Foreground" Value="{DynamicResource BrushTextSecondary}"/>
       <Setter Property="Cursor" Value="Hand"/>
-      <Setter Property="BorderThickness" Value="1"/>
-      <Setter Property="BorderBrush" Value="{DynamicResource BrushBorderStrong}"/>
     </Style>
     <Style Selector="Button.rowPlus /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="Transparent"/>
-      <Setter Property="BorderThickness" Value="0"/>
-      <Setter Property="CornerRadius" Value="8"/>
+      <Setter Property="Background" Value="{DynamicResource BrushSurfaceAlt}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource BrushBorderStrong}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="CornerRadius" Value="9"/>
     </Style>
     <Style Selector="Button.rowPlus:pointerover /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource BrushAccentSoft}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource BrushAccent}"/>
+    </Style>
+    <Style Selector="Button.rowPlus:pointerover">
+      <Setter Property="Foreground" Value="{DynamicResource BrushAccent}"/>
     </Style>
     <Style Selector="Button.rowPlus:pressed /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource BrushAccentSoft}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource BrushAccent}"/>
     </Style>
     <Style Selector="Button.rowPlusWide">
       <Setter Property="FontSize" Value="{DynamicResource FontCaption}"/>
@@ -100,12 +106,13 @@
 
   <DockPanel>
 
-    <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right"
-                Spacing="10" Margin="14,8,14,12">
-      <TextBlock Classes="caption" VerticalAlignment="Center"
-                 Text="改动即时生效，关掉本窗口不影响设置。"/>
-      <Button Content="关闭" Classes="secondary" Padding="18,6" Click="CloseSettings_Click"/>
-    </StackPanel>
+    <Border DockPanel.Dock="Bottom" Background="{DynamicResource BrushSurface}"
+            BorderBrush="{DynamicResource BrushBorder}" BorderThickness="0,1,0,0"
+            Padding="14,8">
+      <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10">
+        <Button Content="关闭" Classes="secondary" Padding="18,6" Click="CloseSettings_Click"/>
+      </StackPanel>
+    </Border>
 
     <TabControl x:Name="Pages" SelectionChanged="Pages_SelectionChanged"
                 Background="Transparent" Padding="0" Margin="10,8,10,0">
@@ -122,27 +129,30 @@
 
         <Border Classes="card">
           <StackPanel Spacing="4">
-            <StackPanel Orientation="Horizontal" Spacing="8">
+            <WrapPanel ItemSpacing="8" LineSpacing="6">
               <TextBlock Text="方案" Classes="label" VerticalAlignment="Center"/>
-              <ComboBox x:Name="KeymapCombo" Width="250" FontSize="{DynamicResource FontSmall}"
+              <ComboBox x:Name="KeymapCombo" Width="230" FontSize="{DynamicResource FontSmall}"
                         VerticalAlignment="Center" SelectionChanged="KeymapCombo_Changed"
                         ToolTip.Tip="当前正在用的键位方案。改完自动存"/>
               <Button x:Name="BtnNewScheme" Content="新建方案…" Classes="secondary"
-                      FontSize="{DynamicResource FontCaption}" Padding="8,1" VerticalAlignment="Center"
+                      FontSize="{DynamicResource FontCaption}" Padding="10,5" VerticalAlignment="Center"
                       Click="SchemeNew_Click"
                       ToolTip.Tip="以当前方案为底复制一份新方案，马上可以改名字"/>
               <Button x:Name="BtnRenameScheme" Content="改名…" Classes="secondary"
-                      FontSize="{DynamicResource FontCaption}" Padding="8,1" VerticalAlignment="Center"
+                      FontSize="{DynamicResource FontCaption}" Padding="10,5" VerticalAlignment="Center"
                       Click="SchemeRename_Click"
                       ToolTip.Tip="给这套方案换个名字"/>
               <Button Content="导入方案…" Classes="secondary" FontSize="{DynamicResource FontCaption}"
-                      Padding="8,1" VerticalAlignment="Center" Click="KeymapImport_Click"
+                      Padding="10,5" VerticalAlignment="Center" Click="KeymapImport_Click"
                       ToolTip.Tip="读入一个方案 JSON 文件"/>
               <Button Content="导出方案…" Classes="secondary" FontSize="{DynamicResource FontCaption}"
-                      Padding="8,1" VerticalAlignment="Center" Click="KeymapExport_Click"
+                      Padding="10,5" VerticalAlignment="Center" Click="KeymapExport_Click"
                       ToolTip.Tip="把当前方案写成 JSON 文件"/>
+              <Button x:Name="BtnCopyAiPrompt" Content="复制 AI 提示词" Classes="secondary" FontSize="{DynamicResource FontCaption}"
+                      Padding="10,5" VerticalAlignment="Center" Click="CopyAiPrompt_Click"
+                      ToolTip.Tip="复制给 AI，再附上目标软件的键位说明，就能直接生成可导入的键位 JSON"/>
               <Button x:Name="BtnSchemeMenu" Content="管理 ▾" Classes="secondary"
-                      FontSize="{DynamicResource FontCaption}" Padding="8,1" MinWidth="28"
+                      FontSize="{DynamicResource FontCaption}" Padding="10,5" MinWidth="28"
                       VerticalAlignment="Center" ToolTip.Tip="删除方案、恢复默认设置">
                 <Button.Flyout>
                   <MenuFlyout Placement="BottomEdgeAlignedLeft">
@@ -154,7 +164,7 @@
                   </MenuFlyout>
                 </Button.Flyout>
               </Button>
-            </StackPanel>
+            </WrapPanel>
             <TextBlock x:Name="TxtSchemeHint" Classes="caption" TextWrapping="Wrap"
                        Foreground="{DynamicResource BrushInfoText}" Text=""/>
           </StackPanel>
@@ -166,7 +176,7 @@
               <TextBlock Text="按键绑定" Classes="sectionLabel" FontWeight="SemiBold"
                          VerticalAlignment="Center"/>
               <TextBlock Classes="caption" VerticalAlignment="Center"
-                         Text="数字上方的点 = 高音，下方的点 = 低音。左键点键帽 = 改绑按键，右键键帽 = 改音高或解绑"/>
+                         Text="左键改键，右键改音高或解绑"/>
             </StackPanel>
 
             <TextBlock Classes="caption" TextWrapping="Wrap" IsVisible="{Binding ShowEmptyHint}"
@@ -188,29 +198,34 @@
                           </ItemsControl.ItemsPanel>
                           <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                              <Grid Width="76" Height="58" Margin="0,0,6,0">
-                                <Border CornerRadius="8" BoxShadow="0 1 2 0 #140F1729"
+                              <Grid Width="76" Height="62" Margin="0,0,7,2">
+                                <Border CornerRadius="9" BoxShadow="0 2 0 0 #1A0F1729, 0 2 5 0 #100F1729"
                                         Background="{DynamicResource BrushSurface}"
                                         BorderBrush="{Binding BlockBorderBrush}"
                                         BorderThickness="{Binding BlockBorderThickness}">
                                   <Grid>
                                     <Button Classes="capBlock" Click="BlockKey_Click"
                                             ContextRequested="CapBlock_ContextRequested"
-                                            BorderBrush="{DynamicResource BrushBorderStrong}"
-                                            BorderThickness="1" CornerRadius="8" Padding="6,3,6,4"
+                                            BorderThickness="0" CornerRadius="9"
                                             ToolTip.Tip="{Binding CapTip}">
                                       <Grid RowDefinitions="*,Auto">
-                                        <TextBlock Grid.Row="0" Text="{Binding PitchName}" VerticalAlignment="Top"
+                                        <TextBlock Grid.Row="0" Text="{Binding PitchName}" VerticalAlignment="Top" HorizontalAlignment="Left"
                                                    FontSize="{DynamicResource FontSmall}" FontWeight="SemiBold"
                                                    Foreground="{DynamicResource BrushText}"/>
-                                        <TextBlock Grid.Row="1" Text="{Binding KeyCapText}"
-                                                   HorizontalAlignment="Center" VerticalAlignment="Bottom"
-                                                   FontSize="{DynamicResource FontCaption}"
-                                                   Foreground="{Binding KeyCapForeground}"/>
+                                        <Border Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Bottom"
+                                                Background="{DynamicResource BrushSurfaceAlt}"
+                                                BorderBrush="{DynamicResource BrushBorder}" BorderThickness="1"
+                                                CornerRadius="5" Padding="8,1.5" MinWidth="28">
+                                          <TextBlock Text="{Binding KeyCapText}"
+                                                     FontFamily="{DynamicResource FontMono}" FontWeight="SemiBold"
+                                                     HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                     FontSize="{DynamicResource FontCaption}"
+                                                     Foreground="{Binding KeyCapForeground}"/>
+                                        </Border>
                                       </Grid>
                                     </Button>
                                     <Button Classes="capClose" Content="✕" Click="RowRemove_Click"
-                                            Width="16" Height="16" Padding="0" FontSize="10"
+                                            Width="18" Height="18" Padding="0" FontSize="10"
                                             HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,2,2,0"
                                             HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                                             ToolTip.Tip="解绑这个音"/>
@@ -220,7 +235,7 @@
                             </DataTemplate>
                           </ItemsControl.ItemTemplate>
                         </ItemsControl>
-                        <Button Classes="rowPlus" Width="34" Height="58" Margin="2,0,0,0"
+                        <Button Classes="rowPlus" Width="36" Height="62" Margin="2,0,0,2"
                                 Content="+" Click="RowAddCell_Click"
                                 ToolTip.Tip="在这一行末尾加一个音（列）"/>
                       </StackPanel>
@@ -355,7 +370,7 @@
         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
           <StackPanel Margin="14,12,14,10" Spacing="10">
 
-            <Border Classes="card" Padding="12,10" x:Name="SyncIntroCard">
+            <Border Classes="card" Padding="12,10" x:Name="SyncIntroCard" IsVisible="False">
               <StackPanel Spacing="4">
                 <TextBlock Text="远程同演（实验功能）" Classes="label"
                            FontSize="{DynamicResource FontTitle}" FontWeight="SemiBold"/>
@@ -377,11 +392,12 @@
             </Border>
 
             <Border Classes="card" x:Name="SyncScheduleCard">
-              <StackPanel Spacing="7">
-                <TextBlock Text="定时同演（不用开房）" Classes="label"
+              <StackPanel Spacing="8">
+                <TextBlock Text="定时同奏（不用开房）" Classes="label"
                            FontSize="{DynamicResource FontTitle}" FontWeight="SemiBold"/>
                 <TextBlock TextWrapping="Wrap" LineHeight="18" FontSize="{DynamicResource FontSmall}"
-                           Text="不用开房，也不用中转站。每人先导入同一首 MIDI。定好时间，把同演串发给朋友。到点后，粘上同演串的人会一起开始。"/>
+                           Foreground="{DynamicResource BrushTextSecondary}"
+                           Text="每人导入同一首 MIDI，定好时间后把同演串发给朋友，到点一起开始。"/>
 
                 <StackPanel Orientation="Horizontal" Spacing="8">
                   <TextBlock Text="开始时间" Classes="label" FontSize="{DynamicResource FontSmall}"
@@ -394,7 +410,7 @@
                               ClockIdentifier="24HourClock" UseSeconds="False"
                               FontSize="{DynamicResource FontSmall}"
                               ToolTip.Tip="本地时间（24 小时制）"/>
-                  <TextBlock Text="（本机本地时间）" Classes="caption" VerticalAlignment="Center"
+                  <TextBlock Text="本地时间" Classes="caption" VerticalAlignment="Center"
                              FontSize="{DynamicResource FontMicro}"/>
                 </StackPanel>
 
@@ -413,22 +429,22 @@
 
                 <TextBox x:Name="TxtSchedPlan" FontSize="{DynamicResource FontMicro}"
                          IsReadOnly="True" TextWrapping="Wrap" AcceptsReturn="False"
-                         Watermark="同演串会显示在这里。复制了发给朋友就行。"
+                         Watermark="生成的同演串会显示在这里"
                          MaxHeight="54"/>
 
                 <Border BorderBrush="{DynamicResource BrushBorder}" BorderThickness="0,1,0,0"
                         Margin="0,2,0,0" Padding="0,8,0,0">
                   <StackPanel Spacing="6">
-                    <TextBlock Text="加入别人的定时同演" Classes="label" FontSize="{DynamicResource FontSmall}"/>
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                      <TextBox x:Name="TxtSchedInvite" Width="500" FontSize="{DynamicResource FontSmall}"
+                    <TextBlock Text="加入别人的定时同奏" Classes="label" FontSize="{DynamicResource FontSmall}"/>
+                    <Grid ColumnDefinitions="*,Auto">
+                      <TextBox Grid.Column="0" x:Name="TxtSchedInvite" Margin="0,0,8,0" FontSize="{DynamicResource FontSmall}"
                                AcceptsReturn="False" TextWrapping="NoWrap"
-                               Watermark="把朋友发来的同演串粘在这里"
+                               Watermark="粘贴朋友发来的同演串（mkps:// 开头）"
                                ToolTip.Tip="以 mkps:// 开头的一整行"/>
-                      <Button x:Name="BtnSchedJoin" Content="加入并待命" Classes="secondary"
+                      <Button Grid.Column="1" x:Name="BtnSchedJoin" Content="加入并待命" Classes="secondary"
                               FontSize="{DynamicResource FontSmall}" Padding="14,5"
                               Click="SchedJoin_Click"/>
-                    </StackPanel>
+                    </Grid>
                   </StackPanel>
                 </Border>
 
@@ -478,7 +494,7 @@
               </StackPanel>
             </Border>
 
-            <Border Classes="card" x:Name="SyncConnectCard">
+            <Border Classes="card" x:Name="SyncConnectCard" IsVisible="False">
               <StackPanel Spacing="8">
                 <TextBlock Text="连接" Classes="sectionLabel" FontWeight="SemiBold"
                            FontSize="{DynamicResource FontSmall}"/>

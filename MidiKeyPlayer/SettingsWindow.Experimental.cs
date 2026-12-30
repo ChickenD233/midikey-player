@@ -54,13 +54,12 @@ public partial class SettingsWindow
 
     private void RefreshSyncUi()
     {
-        bool connected = _sync != null && _sync.Connection is not SyncConnState.Offline;
-
-        if (SyncConnectCard != null) SyncConnectCard.IsVisible = !connected;
-        if (SyncRoomCard != null) SyncRoomCard.IsVisible = connected;
-        if (SyncIntroCard != null) SyncIntroCard.IsVisible = !connected;
-        if (SyncScheduleCard != null) SyncScheduleCard.IsVisible = !connected;
-        if (!connected)
+        // 实验功能页目前只保留定时同奏，隐藏远程同演卡片。
+        if (SyncConnectCard != null) SyncConnectCard.IsVisible = false;
+        if (SyncRoomCard != null) SyncRoomCard.IsVisible = false;
+        if (SyncIntroCard != null) SyncIntroCard.IsVisible = false;
+        if (SyncScheduleCard != null) SyncScheduleCard.IsVisible = true;
+        if (_sync == null || _sync.Connection is SyncConnState.Offline)
         {
             RefreshScheduleUi();
             return;

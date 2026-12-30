@@ -60,7 +60,7 @@ public sealed class PianoRoll : Control
 
     private sealed class Skin
     {
-        public IBrush Bg = null!, Skip = null!, Head = null!, ReadoutBg = null!, Text = null!, Muted = null!;
+        public IBrush Bg = null!, BlackLane = null!, Skip = null!, Head = null!, ReadoutBg = null!, Text = null!, Muted = null!;
         public IBrush KeyWhite = null!, KeyBlack = null!, KeySel = null!, RulerBg = null!, MarqueeFill = null!;
         public IPen BorderPen = null!, GridPen = null!, BeatPen = null!, BarPen = null!, OctavePen = null!;
         public IPen HoverPen = null!, SelPen = null!, HeadPen = null!, ReadoutBorder = null!;
@@ -93,6 +93,7 @@ public sealed class PianoRoll : Control
         return new Skin
         {
             Bg = RollBrush("BrushRollBg", variant, dark ? "#161B21" : "#F7F9FC"),
+            BlackLane = RollBrush("BrushRollBlackLane", variant, dark ? "#12171D" : "#EFF3F8"),
             BorderPen = RollPen("BrushBorder", variant, dark ? "#2C343E" : "#DDE3EA", 1),
             GridPen = RollPen("BrushRollGrid", variant, dark ? "#232A33" : "#E9EEF5", 1),
             BeatPen = RollPen("BrushRollBeat", variant, dark ? "#2A323C" : "#DCE4EE", 1),
@@ -132,6 +133,7 @@ public sealed class PianoRoll : Control
         => new Pen(RollBrush(key, variant, fallback), thickness);
 
     private static IBrush Bg => CurrentSkin().Bg;
+    private static IBrush BlackLane => CurrentSkin().BlackLane;
     private static IPen BorderPen => CurrentSkin().BorderPen;
     private static IPen GridPen => CurrentSkin().GridPen;
     private static IPen BeatPen => CurrentSkin().BeatPen;
@@ -583,10 +585,11 @@ public sealed class PianoRoll : Control
             double x0 = XOf(n.Start), x1 = XOf(n.End);
             double yc = YCenterOf(n.Pitch, (lo, hi), rowH);
             var rect = new Rect(x0, yc - barH / 2, Math.Max(2.5, x1 - x0), barH);
+            double rad = Math.Min(2.2, barH * 0.42);
 
             if (!_inRange.Contains(n.Pitch))
             {
-                skip.Children.Add(new RectangleGeometry(rect));
+                skip.Children.Add(new RectangleGeometry(rect, rad, rad));
                 continue;
             }
             int voice = VoiceOfNote(n);
@@ -595,7 +598,7 @@ public sealed class PianoRoll : Control
                 g = new GeometryGroup();
                 _barsByVoice[voice] = g;
             }
-            g.Children.Add(new RectangleGeometry(rect));
+            g.Children.Add(new RectangleGeometry(rect, rad, rad));
         }
         _barsSkip = skip;
         _builtW = Bounds.Width;
@@ -610,20 +613,26 @@ public sealed class PianoRoll : Control
     public override void Render(DrawingContext ctx)
     {
         double w = Bounds.Width, h = Bounds.Height;
-        ctx.DrawRectangle(Bg, BorderPen, new Rect(0, 0, w, h), 6, 6);
-        if (w <= KeyW + PadR + 8 || h <= RulerH + PadB + 8 || _total <= 0) return;
+        var frame = new Rect(0, 0, w, h);
+        using (ctx.PushClip(new RoundedRect(frame, 8)))
+        {
+            ctx.FillRectangle(Bg, frame);
+            if (w > KeyW + PadR + 8 && h > RulerH + PadB + 8 && _total > 0)
+            {
+                EnsureBars();
+                var range = PitchRange();
 
-        EnsureBars();
-        var range = PitchRange();
-
-        DrawPlotGrid(ctx, range);
-        DrawKeyLane(ctx, range);
-        DrawNotes(ctx, range);
-        DrawRuler(ctx);
-        DrawMarquee(ctx);
-        DrawPlayhead(ctx);
-        DrawTrimNote(ctx);
-        DrawReadout(ctx);
+                DrawPlotGrid(ctx, range);
+                DrawKeyLane(ctx, range);
+                DrawNotes(ctx, range);
+                DrawRuler(ctx);
+                DrawMarquee(ctx);
+                DrawPlayhead(ctx);
+                DrawTrimNote(ctx);
+                DrawReadout(ctx);
+            }
+        }
+        ctx.DrawRectangle(null, BorderPen, new Rect(0.5, 0.5, Math.Max(0, w - 1), Math.Max(0, h - 1)), 8, 8);
     }
 
     private void DrawTrimNote(DrawingContext ctx)
@@ -636,6 +645,14 @@ public sealed class PianoRoll : Control
     private void DrawPlotGrid(DrawingContext ctx, (int Lo, int Hi) range)
     {
         double top = RulerH, bottom = RulerH + PlotH;
+        double rowH = RowH(range);
+
+        for (int p = range.Lo; p <= range.Hi; p++)
+        {
+            if (!IsBlackKey(p)) continue;
+            double y = RulerH + (range.Hi - p) * rowH;
+            ctx.FillRectangle(BlackLane, new Rect(KeyW, y, PlotW, rowH));
+        }
 
         double beatPx = _secPerBeat / ViewSpan * PlotW;
         if (beatPx >= 4)
@@ -660,7 +677,6 @@ public sealed class PianoRoll : Control
             }
         }
 
-        double rowH = RowH(range);
         for (int p = range.Lo; p <= range.Hi; p++)
         {
             if (Music.Mod(p, 12) != 0) continue;
@@ -678,9 +694,14 @@ public sealed class PianoRoll : Control
         for (int p = range.Lo; p <= range.Hi; p++)
         {
             double y = RulerH + (range.Hi - p) * rowH;
-            var rect = new Rect(0.5, y + 0.5, KeyW - 1.5, Math.Max(1, rowH - 1));
-            var brush = _hoverKey == p ? KeySel : (IsBlackKey(p) ? KeyBlack : KeyWhite);
-            ctx.FillRectangle(brush, rect);
+            bool black = IsBlackKey(p);
+            var fullRect = new Rect(0.5, y + 0.5, KeyW - 1.5, Math.Max(1, rowH - 1));
+            ctx.FillRectangle(_hoverKey == p ? KeySel : KeyWhite, fullRect);
+            if (black && _hoverKey != p)
+            {
+                var blackRect = new Rect(0.5, y + 0.5, (KeyW - 2) * 0.64, Math.Max(1, rowH - 1));
+                ctx.DrawRectangle(KeyBlack, null, blackRect, 0, 1.5);
+            }
 
             if (rowH < 7 || Music.Mod(p, 12) != 0) continue;
             var ft = TextOf(Music.SolfegeName(p), 9, TextBrush);

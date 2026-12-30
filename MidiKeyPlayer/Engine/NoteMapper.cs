@@ -136,35 +136,26 @@ public static class NoteMapper
 
             int want = p - shift;
             int folded = 0;
-            if (!profile.InRange(want))
-            {
-                if (foldOctave)
-                {
-                    if (TryFoldIntoRange(profile, want, out int foldedWant))
-                    {
-                        folded = foldedWant - want;
-                        want = foldedWant;
-                    }
-                    else
-                    {
-                        result.Notes.Add(Skipped(p, n,
-                            $"超出能弹范围（{Music.SolfegeRange(lo, hi)}），折八度后仍然没有对应的键"));
-                        continue;
-                    }
-                }
-                else
-                {
-                    result.Notes.Add(Skipped(p, n,
-                        $"超出能弹范围（{Music.SolfegeRange(lo, hi)}），没有对应的键"));
-                    continue;
-                }
-            }
-
             if (!profile.TryKeyOfPitch(want, out string keyName, out int octaveOffset,
                                        out bool sharp, out bool flat, out _))
             {
-                result.Notes.Add(Skipped(p, n, "键表里没有这个音（没有对应键的音直接跳过）"));
-                continue;
+                if (foldOctave && TryFoldIntoRange(profile, want, out int foldedWant))
+                {
+                    folded = foldedWant - want;
+                    want = foldedWant;
+                    profile.TryKeyOfPitch(want, out keyName, out octaveOffset,
+                                          out sharp, out flat, out _);
+                }
+                else
+                {
+                    string reason = !profile.InRange(want)
+                        ? (foldOctave
+                            ? $"超出能弹范围（{Music.SolfegeRange(lo, hi)}），折八度后仍然没有对应的键"
+                            : $"超出能弹范围（{Music.SolfegeRange(lo, hi)}），没有对应的键")
+                        : "键表里没有这个音（没有对应键的音直接跳过）";
+                    result.Notes.Add(Skipped(p, n, reason));
+                    continue;
+                }
             }
 
             result.Notes.Add(new MappedNote
@@ -191,7 +182,7 @@ public static class NoteMapper
     internal static bool TryFoldIntoRange(KeymapProfile profile, int pitch, out int folded)
     {
         folded = pitch;
-        for (int octaves = 1; octaves <= 4; octaves++)
+        for (int octaves = 1; octaves <= 10; octaves++)
         {
             foreach (int dir in new[] { 1, -1 })
             {
@@ -254,13 +245,20 @@ public static class NoteMapper
 
     internal static void MarkKeyCollisions(List<MappedNote> notes)
     {
-        var usedUntil = new Dictionary<char, (double Until, int Voice)>();
+        var usedUntil = new Dictionary<char, (double Start, double Until, int Voice)>();
 
         foreach (var n in notes.OrderBy(x => x.Start).ThenBy(x => x.Voice))
         {
+            if (!n.InRange || n.Key == ' ' || n.Key == '\0') continue;
+
             bool blocked = false;
             if (usedUntil.TryGetValue(n.Key, out var held) && n.Start < held.Until - 1e-9)
-                blocked = n.Voice >= held.Voice;   
+            {
+                if (n.Voice > held.Voice)
+                    blocked = true;
+                else if (n.Voice == held.Voice && Math.Abs(n.Start - held.Start) <= 0.025)
+                    blocked = true;
+            }
 
             if (blocked)
             {
@@ -269,8 +267,10 @@ public static class NoteMapper
             }
 
             double until = Math.Max(n.End, n.Start);
-            int voice = usedUntil.TryGetValue(n.Key, out var old) ? Math.Min(old.Voice, n.Voice) : n.Voice;
-            usedUntil[n.Key] = (until, voice);
+            int voice = usedUntil.TryGetValue(n.Key, out var old) && n.Start < old.Until - 1e-9
+                ? Math.Min(old.Voice, n.Voice)
+                : n.Voice;
+            usedUntil[n.Key] = (n.Start, until, voice);
         }
     }
 

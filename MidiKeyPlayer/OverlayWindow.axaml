@@ -12,14 +12,15 @@
         SizeToContent="WidthAndHeight"
         FontFamily="{DynamicResource FontUi}">
 
-  <Border x:Name="Card" CornerRadius="10" Padding="14,10"
-          Background="#E6141820" BorderBrush="#40FFFFFF" BorderThickness="1"
+  <Border x:Name="Card" CornerRadius="12" Padding="16,12"
+          Background="#EB11161E" BorderBrush="#33FFFFFF" BorderThickness="1"
+          BoxShadow="0 8 24 0 #66000000"
           PointerPressed="Card_PointerPressed" PointerReleased="Card_PointerReleased">
     <Grid>
     <StackPanel Spacing="6">
 
       <StackPanel x:Name="PanelCountdown" Spacing="2" IsVisible="False" MinWidth="150">
-        <TextBlock x:Name="TxtCountdown" Text="3" FontSize="38" FontWeight="Bold"
+        <TextBlock x:Name="TxtCountdown" Text="3" FontFamily="{DynamicResource FontMono}" FontSize="38" FontWeight="Bold"
                    Foreground="#FFFFD166" HorizontalAlignment="Center"/>
         <TextBlock Text="秒后开始 · F6 可取消" FontSize="11" Foreground="#BFFFFFFF"
                    HorizontalAlignment="Center"/>
@@ -43,10 +44,10 @@
                        Canvas.Left="62" ZIndex="1"/>
           </Canvas>
         </Border>
-        <ProgressBar x:Name="Bar" Minimum="0" Maximum="100" Value="0" Height="5"
-                     Foreground="#FF4CAF7D" Background="#33FFFFFF"/>
+        <ProgressBar x:Name="Bar" Minimum="0" Maximum="100" Value="0" Height="5" CornerRadius="3"
+                     Foreground="#FF289664" Background="#28FFFFFF"/>
         <Grid ColumnDefinitions="*,Auto">
-          <TextBlock x:Name="TxtTime" Text="0.0 / 0.0 s" FontSize="11" Foreground="#BFFFFFFF"/>
+          <TextBlock x:Name="TxtTime" Text="0.0 / 0.0 s" FontFamily="{DynamicResource FontMono}" FontSize="11" Foreground="#BFFFFFFF"/>
           <TextBlock x:Name="TxtState" Grid.Column="1" Text="" FontSize="11"
                      Foreground="#FFFFD166"/>
         </Grid>

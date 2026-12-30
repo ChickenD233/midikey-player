@@ -7,29 +7,60 @@
     <Setter Property="BorderThickness" Value="1" />
     <Setter Property="CornerRadius" Value="{DynamicResource RadiusCard}" />
     <Setter Property="Padding" Value="{DynamicResource CardPadding}" />
-    <Setter Property="BoxShadow" Value="0 1 2 0 #0F0F1729" />
+  </Style>
+
+  <Style Selector="Border.transportDeck">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="{DynamicResource BrushBorder}" />
+    <Setter Property="BorderThickness" Value="0,1,0,0" />
+    <Setter Property="CornerRadius" Value="0" />
+    <Setter Property="Padding" Value="0,10,0,0" />
+  </Style>
+
+  <Style Selector="Border.toolGroup">
+    <Setter Property="Background" Value="{DynamicResource BrushSurfaceSunken}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource BrushBorder}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="Padding" Value="2" />
+  </Style>
+
+  <Style Selector="Border.paramTile">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Padding" Value="0,2" />
+  </Style>
+
+  <Style Selector="Border.readoutPill">
+    <Setter Property="Background" Value="{DynamicResource BrushSurfaceSunken}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource BrushBorder}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="Padding" Value="8,3" />
   </Style>
 
   <Style Selector="Button.accent">
     <Setter Property="Foreground" Value="{DynamicResource BrushAccentText}" />
     <Setter Property="FontWeight" Value="SemiBold" />
     <Setter Property="CornerRadius" Value="{DynamicResource RadiusControl}" />
+    <Setter Property="Cursor" Value="Hand" />
   </Style>
   <Style Selector="Button.accent /template/ ContentPresenter#PART_ContentPresenter">
-    <Setter Property="Background" Value="{DynamicResource BrushAccent}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource BrushAccent}" />
+    <Setter Property="Background" Value="{DynamicResource BrushAccentGrad}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource BrushAccentGrad}" />
     <Setter Property="Foreground" Value="{DynamicResource BrushAccentText}" />
   </Style>
   <Style Selector="Button.accent:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-    <Setter Property="Background" Value="{DynamicResource BrushAccentHover}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource BrushAccentHover}" />
+    <Setter Property="Background" Value="{DynamicResource BrushAccentGradHover}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource BrushAccentGradHover}" />
   </Style>
   <Style Selector="Button.accent:pressed /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource BrushAccentPressed}" />
     <Setter Property="BorderBrush" Value="{DynamicResource BrushAccentPressed}" />
   </Style>
   <Style Selector="Button.accent:disabled">
-    <Setter Property="Foreground" Value="#F2F7F4" />
+    <Setter Property="Foreground" Value="#EBF5F0" />
+    <Setter Property="Cursor" Value="Arrow" />
   </Style>
   <Style Selector="Button.accent:disabled /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource BrushAccentDisabled}" />
@@ -39,14 +70,16 @@
   <Style Selector="Button.secondary">
     <Setter Property="CornerRadius" Value="{DynamicResource RadiusControl}" />
     <Setter Property="Foreground" Value="{DynamicResource BrushText}" />
+    <Setter Property="Cursor" Value="Hand" />
   </Style>
   <Style Selector="Button.secondary /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource BrushSurface}" />
     <Setter Property="BorderBrush" Value="{DynamicResource BrushBorderStrong}" />
+    <Setter Property="BorderThickness" Value="1" />
   </Style>
   <Style Selector="Button.secondary:pointerover /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource BrushSurfaceAlt}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource BrushAccent}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource BrushBorderStrong}" />
   </Style>
   <Style Selector="Button.secondary:pressed /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource BrushAccentSoft}" />
@@ -59,6 +92,80 @@
   </Style>
   <Style Selector="Button.secondary:disabled">
     <Setter Property="Foreground" Value="{DynamicResource BrushTextMuted}" />
+    <Setter Property="Cursor" Value="Arrow" />
+  </Style>
+
+  <Style Selector="Button.toolBtn">
+    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="Foreground" Value="{DynamicResource BrushText}" />
+    <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="Padding" Value="9,3" />
+    <Setter Property="FontSize" Value="{DynamicResource FontCaption}" />
+  </Style>
+  <Style Selector="Button.toolBtn /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="1" />
+  </Style>
+  <Style Selector="Button.toolBtn:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource BrushSurface}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource BrushBorder}" />
+  </Style>
+  <Style Selector="Button.toolBtn:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource BrushAccentSoft}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource BrushAccent}" />
+  </Style>
+  <Style Selector="Button.toolBtn:disabled">
+    <Setter Property="Foreground" Value="{DynamicResource BrushTextMuted}" />
+    <Setter Property="Opacity" Value="0.55" />
+    <Setter Property="Cursor" Value="Arrow" />
+  </Style>
+  <Style Selector="Button.toolBtn:disabled /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+  </Style>
+
+  <Style Selector="SplitButton">
+    <Setter Property="CornerRadius" Value="9" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+
+  <Style Selector="TextBox">
+    <Setter Property="CornerRadius" Value="{DynamicResource RadiusControl}" />
+  </Style>
+  <Style Selector="ComboBox">
+    <Setter Property="CornerRadius" Value="{DynamicResource RadiusControl}" />
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+  <Style Selector="Slider">
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+  <Style Selector="CheckBox">
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+
+  <Style Selector="TabItem">
+    <Setter Property="FontSize" Value="14" />
+    <Setter Property="FontWeight" Value="Medium" />
+    <Setter Property="MinHeight" Value="34" />
+    <Setter Property="Padding" Value="14,6" />
+    <Setter Property="Margin" Value="0,0,4,0" />
+    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="Foreground" Value="{DynamicResource BrushTextSecondary}" />
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+  <Style Selector="TabItem:pointerover">
+    <Setter Property="Foreground" Value="{DynamicResource BrushText}" />
+    <Setter Property="Background" Value="{DynamicResource BrushSurfaceAlt}" />
+  </Style>
+  <Style Selector="TabItem:selected">
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{DynamicResource BrushAccent}" />
+    <Setter Property="Background" Value="{DynamicResource BrushAccentSoft}" />
+  </Style>
+  <Style Selector="TabItem:selected /template/ Border#PART_SelectedPipe">
+    <Setter Property="IsVisible" Value="False" />
   </Style>
 
   <Style Selector="TextBlock.sectionLabel">
@@ -79,38 +186,76 @@
     <Setter Property="Foreground" Value="{DynamicResource BrushTextSecondary}" />
     <Setter Property="VerticalAlignment" Value="Center" />
   </Style>
-  <Style Selector="TextBox.valueBox">
+  <Style Selector="TextBlock.monoValue">
+    <Setter Property="FontFamily" Value="{DynamicResource FontMono}" />
     <Setter Property="FontSize" Value="{DynamicResource FontSmall}" />
     <Setter Property="Foreground" Value="{DynamicResource BrushTextSecondary}" />
-    <Setter Property="Background" Value="Transparent" />
-    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="TextBox.valueBox">
+    <Setter Property="FontFamily" Value="{DynamicResource FontMono}" />
+    <Setter Property="FontSize" Value="{DynamicResource FontSmall}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{DynamicResource BrushText}" />
+    <Setter Property="Background" Value="{DynamicResource BrushSurface}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource BrushBorderStrong}" />
     <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="Padding" Value="3,1" />
-    <Setter Property="MinHeight" Value="22" />
+    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="Padding" Value="5,2" />
+    <Setter Property="MinHeight" Value="24" />
     <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
     <Setter Property="CaretBrush" Value="{DynamicResource BrushText}" />
   </Style>
   <Style Selector="TextBox.valueBox:pointerover">
-    <Setter Property="BorderBrush" Value="{DynamicResource BrushBorderStrong}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource BrushAccent}" />
   </Style>
   <Style Selector="TextBox.valueBox:focus">
-    <Setter Property="Background" Value="{DynamicResource BrushSurfaceAlt}" />
+    <Setter Property="Background" Value="{DynamicResource BrushSurface}" />
     <Setter Property="BorderBrush" Value="{DynamicResource BrushAccent}" />
     <Setter Property="Foreground" Value="{DynamicResource BrushText}" />
+  </Style>
+
+  <Style Selector="ListBox#FolderList ListBoxItem, ListBox#PlaylistList ListBoxItem">
+    <Setter Property="Margin" Value="0,1" />
+    <Setter Property="Padding" Value="8,6" />
+    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+  <Style Selector="ListBox#FolderList ListBoxItem /template/ ContentPresenter#PART_ContentPresenter, ListBox#PlaylistList ListBoxItem /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="CornerRadius" Value="6" />
+  </Style>
+  <Style Selector="ListBox#FolderList ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter, ListBox#PlaylistList ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource BrushSurfaceAlt}" />
+  </Style>
+  <Style Selector="ListBox#FolderList ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter, ListBox#PlaylistList ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource BrushAccentSoft}" />
+  </Style>
+  <Style Selector="ListBox#FolderList ListBoxItem:selected, ListBox#PlaylistList ListBoxItem:selected">
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{DynamicResource BrushAccent}" />
   </Style>
 
   <Style Selector="Border.tableHead">
     <Setter Property="Background" Value="{DynamicResource BrushSurfaceSunken}" />
     <Setter Property="BorderBrush" Value="{DynamicResource BrushBorder}" />
     <Setter Property="BorderThickness" Value="0,0,0,1" />
-    <Setter Property="Padding" Value="0,2" />
+    <Setter Property="CornerRadius" Value="7,7,0,0" />
+    <Setter Property="Padding" Value="4,2" />
   </Style>
   <Style Selector="ListBox#TrackList ListBoxItem">
-    <Setter Property="Padding" Value="0" />
+    <Setter Property="Padding" Value="4,1" />
+    <Setter Property="Margin" Value="4,1" />
+    <Setter Property="CornerRadius" Value="6" />
     <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+  <Style Selector="ListBox#TrackList ListBoxItem /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="CornerRadius" Value="6" />
   </Style>
   <Style Selector="ListBox#TrackList ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-    <Setter Property="Background" Value="{DynamicResource BrushAccentSoft}" />
+    <Setter Property="Background" Value="{DynamicResource BrushSurfaceAlt}" />
   </Style>
   <Style Selector="ListBox#TrackList ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource BrushAccentSoft}" />
