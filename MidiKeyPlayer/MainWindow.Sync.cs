@@ -213,15 +213,16 @@ public partial class MainWindow
 
     private void StartSyncPlaybackCore(double positionSec, Action<string>? onFail = null)
     {
-        if (_scheduleFocusGuard)
+        _scheduleFocusGuard = false;
+        IntPtr fg = Input.InputSender.ForegroundWindow;
+        if (fg != IntPtr.Zero && Input.InputSender.PidOfWindow(fg) == Environment.ProcessId)
         {
-            _scheduleFocusGuard = false;
-            IntPtr fg = Input.InputSender.ForegroundWindow;
-            if (fg != IntPtr.Zero && Input.InputSender.PidOfWindow(fg) == Environment.ProcessId)
-            {
-                onFail?.Invoke("到点时前台还是本程序，已取消。请提前切到目标程序。");
-                return;
-            }
+            string msg = "到点时前台仍是本程序，已取消发键（请先切到目标窗口；测试联机请点「试听测试」）。";
+            InsertLog("远程同演：" + msg);
+            LblStatus.Foreground = WarningBrush;
+            LblStatus.Text = "前台仍是本程序，未发按键";
+            onFail?.Invoke(msg);
+            return;
         }
         if (SliderProgress != null)
         {

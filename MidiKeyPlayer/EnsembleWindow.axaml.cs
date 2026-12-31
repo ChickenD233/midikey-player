@@ -17,7 +17,6 @@ public partial class EnsembleWindow : Window
 
     private DispatcherTimer? _syncUiTimer;
     private string _syncFingerprint = "";
-    private int _syncTranspose;
     private bool _syncUiUpdating;
 
     public EnsembleWindow()
@@ -41,7 +40,6 @@ public partial class EnsembleWindow : Window
     {
         if (SyncPeerList != null) SyncPeerList.ItemsSource = _syncPeerRows;
         if (SyncVoiceList != null) SyncVoiceList.ItemsSource = _syncVoiceRows;
-        if (SliderSyncTranspose != null) SliderSyncTranspose.Value = _syncTranspose;
 
         var cfg = _mainWindow?.SyncConfigForSettings;
         if (cfg != null)
@@ -68,12 +66,7 @@ public partial class EnsembleWindow : Window
         if (TxtRelayPill == null) return;
         string host = SyncRoomInfo.NormalizeHost(TxtSyncBroker?.Text);
         if (host.Length == 0) host = SyncRoomInfo.DefaultRelayHost;
-        bool secure = !host.StartsWith("127.", StringComparison.Ordinal)
-                      && !host.Equals("localhost", StringComparison.OrdinalIgnoreCase);
-        string proto = secure ? "HTTPS" : "HTTP 本地";
-        TxtRelayPill.Text = host == SyncRoomInfo.DefaultRelayHost
-            ? $"香港中转站已就绪 · {host} ({proto})"
-            : $"自定义中转站 · {host} ({proto})";
+        TxtRelayPill.Text = $"服务器：{host}";
     }
 
     private void ModeOnline_Click(object? sender, RoutedEventArgs e) => SetMode(online: true);
@@ -171,65 +164,36 @@ public partial class EnsembleWindow : Window
         if (TxtSyncRoomBadge != null) TxtSyncRoomBadge.Text = $"房间：{session.Room.RoomName}";
         if (TxtSyncConnPill != null)
         {
-            string modeLabel = session.RelayMode == SyncRelayMode.LongPoll ? "长轮询" : "短轮询";
             TxtSyncConnPill.Text = session.Connection switch
             {
-                SyncConnState.Connecting => "正在连接…",
-                SyncConnState.Reconnecting => "连接中断，正在重连…",
-                SyncConnState.Online => $"已连接 · {modeLabel}",
+                SyncConnState.Connecting => "连接中…",
+                SyncConnState.Reconnecting => "重连中…",
+                SyncConnState.Online => $"{peers.Count} 人在线",
                 _ => "未连接",
             };
         }
 
         if (BtnSyncCopyInvite != null) BtnSyncCopyInvite.IsVisible = isHost;
-        if (TxtSyncMemberHeader != null) TxtSyncMemberHeader.Text = $"房间成员 ({peers.Count}/32)";
-        if (TxtSyncReadyCount != null) TxtSyncReadyCount.Text = $"{ready}/{peers.Count} 已就绪";
+        if (RowSyncCountdown != null) RowSyncCountdown.IsVisible = isHost;
+        if (TxtSyncMemberHeader != null) TxtSyncMemberHeader.Text = $"房间成员 ({peers.Count})";
+        if (TxtSyncReadyCount != null) TxtSyncReadyCount.Text = $"{ready}/{peers.Count} 已准备";
 
         if (TxtSyncTrack != null)
         {
             string path = _mainWindow?.SyncTrackPathForSettings ?? "";
             string fileName = path.Length > 0 ? Path.GetFileName(path) : "";
             TxtSyncTrack.Text = _syncFingerprint.Length == 0
-                ? "本机尚未载入 MIDI。请先回主界面导入一首曲子。"
-                : $"{fileName}（指纹 {_syncFingerprint}）";
+                ? "还没选曲子，点右上角「选择 MIDI…」"
+                : fileName;
         }
 
         ApplySyncTransportUi(BuildSyncUiState(session, isHost));
 
-        if (BtnSyncUnifyTranspose != null) BtnSyncUnifyTranspose.IsVisible = isHost;
-        if (BtnSyncClearTranspose != null) BtnSyncClearTranspose.IsVisible = isHost;
-        bool locked = session.UnifiedTranspose != null;
-        if (SliderSyncTranspose != null) SliderSyncTranspose.IsEnabled = !locked || isHost;
         if (ChkSyncReady != null && ChkSyncReady.IsChecked != (session.SelfPeer()?.Ready ?? false))
         {
             _syncUiUpdating = true;
             ChkSyncReady.IsChecked = session.SelfPeer()?.Ready ?? false;
             _syncUiUpdating = false;
-        }
-
-        int shown = session.SelfTranspose;
-        if (TxtSyncTranspose != null) TxtSyncTranspose.Text = shown > 0 ? $"+{shown}" : shown.ToString();
-        if (SliderSyncTranspose != null && Math.Abs(SliderSyncTranspose.Value - shown) > 0.5)
-        {
-            _syncUiUpdating = true;
-            SliderSyncTranspose.Value = shown;
-            _syncUiUpdating = false;
-        }
-
-        if (TxtSyncSpeed != null)
-        {
-            string state = session.Transport switch
-            {
-                SyncTransport.Playing when session.LeadInMs > 0 => $"倒数 {session.LeadInMs / 1000.0:F1} 秒",
-                SyncTransport.Playing => "演奏中",
-                SyncTransport.Paused => "已暂停",
-                SyncTransport.Stopped => "已停止",
-                _ => "等待开演",
-            };
-            string unified = session.UnifiedTranspose == null
-                ? ""
-                : $" · 房主统一移调 {session.UnifiedTranspose:+#;-#;0}";
-            TxtSyncSpeed.Text = $"{state} · 速度 {session.Speed * 100:F0}%{unified}";
         }
 
         RebuildSyncPeerRows();
@@ -251,9 +215,9 @@ public partial class EnsembleWindow : Window
                 Mark = p.Id == selfId ? "●" : "",
                 Initial = initial,
                 Name = rawName + (p.Id == selfId ? "（我）" : ""),
-                Voices = p.Voice.Length > 0 ? $"声部 {p.Voice}" : "（未选声部）",
-                Transpose = p.Xpose == 0 ? "+0" : $"{p.Xpose:+#;-#;0}",
-                ReadyText = p.Ready ? "已就绪" : "未就绪",
+                Voices = p.Voice.Length > 0 ? $"声部 {p.Voice}" : "未选声部",
+                Transpose = "",
+                ReadyText = p.Ready ? "已准备" : "未准备",
             });
         }
     }
@@ -273,7 +237,7 @@ public partial class EnsembleWindow : Window
                 Index = v,
                 Label = $"{v + 1}. {name}",
                 IsMine = mine.Contains(v),
-                Tip = "勾上就是由你弹这个声部。别人也可以勾同一个，名单上看得见。",
+                Tip = "勾上即由你弹奏这个声部",
             });
         }
     }
@@ -307,12 +271,12 @@ public partial class EnsembleWindow : Window
 
         if (!SyncRoomInfo.IsValidRoomName(roomName))
         {
-            SaySync("房间名要 1 到 32 个字符。");
+            SaySync("请输入房间名（1 到 32 个字）。");
             return;
         }
         if (!SyncRoomInfo.IsValidPassword(password))
         {
-            SaySync("密码太长了（上限 128 个字符）。");
+            SaySync("密码太长了（最多 128 个字符）。");
             return;
         }
 
@@ -340,7 +304,7 @@ public partial class EnsembleWindow : Window
     {
         if (_mainWindow?.ScheduledSyncPlayingForSettings == true)
         {
-            SaySync("定时同演还在播放。先点主界面的「停止」，再进房间。");
+            SaySync("定时同奏正在播放，请先停止再进房间。");
             return;
         }
         _mainWindow?.CancelScheduledSyncForSettings();
@@ -385,9 +349,9 @@ public partial class EnsembleWindow : Window
         _mainWindow?.PrepareSyncTracksForSettings();
         _syncFingerprint = _mainWindow?.SyncTrackFingerprintForSettings() ?? "";
 
-        session.SetSelfVoice(FormatVoices(CurrentVoiceSelection()));
-        session.Connect(FormatVoices(CurrentVoiceSelection()));
-        PushMaskToMainWindow();
+        string initialVoice = (_mainWindow?.SyncVoiceCountForSettings() ?? 0) > 0 ? "1" : "";
+        session.Connect(initialVoice);
+        if (initialVoice.Length > 0) PushMaskToMainWindow();
 
         StartSyncUiTimer();
         RefreshSyncUi();
@@ -443,10 +407,7 @@ public partial class EnsembleWindow : Window
     private void OnSyncStartRequested(double positionSec)
         => Dispatcher.UIThread.Post(() =>
         {
-            if (ChkSyncPreviewOnly?.IsChecked == true)
-                _mainWindow?.StartSyncPreviewForSettings(positionSec, _sync?.LeadInMs ?? 0);
-            else
-                _mainWindow?.StartSyncPlaybackForSettings(positionSec, _sync?.LeadInMs ?? 0);
+            _mainWindow?.StartSyncPlaybackForSettings(positionSec, _sync?.LeadInMs ?? 0);
             RefreshSyncUi();
         });
 
@@ -456,27 +417,6 @@ public partial class EnsembleWindow : Window
             _mainWindow?.StartSyncPreviewForSettings(positionSec, _sync?.LeadInMs ?? 0);
             RefreshSyncUi();
         });
-
-    private void SyncOpenMidi_Click(object? sender, RoutedEventArgs e)
-        => _mainWindow?.OpenMidiForEnsemble();
-
-    private void SyncPreview_Click(object? sender, RoutedEventArgs e)
-    {
-        if (_sync is not { IsHost: true } session) return;
-        SyncTrackFromMainWindow();
-        if (_syncFingerprint.Length == 0)
-        {
-            SaySync("本机还没载入 MIDI，无法试听。点右侧「导入 MIDI…」选一首曲子。");
-            return;
-        }
-        if (_sync.SelfVoice.Length == 0 && (_mainWindow?.SyncVoiceCountForSettings() ?? 0) > 0)
-        {
-            _sync.SetSelfVoice("1");
-            PushMaskToMainWindow();
-        }
-        session.HostStart(_mainWindow?.SyncProgressSecondsForSettings() ?? 0, preview: true);
-        RefreshSyncUi();
-    }
 
     private void OnSyncPauseRequested()
         => Dispatcher.UIThread.Post(() => { _mainWindow?.PauseSyncPlaybackForSettings(); RefreshSyncUi(); });
@@ -492,6 +432,9 @@ public partial class EnsembleWindow : Window
 
     private void OnSyncStopRequested()
         => Dispatcher.UIThread.Post(() => { _mainWindow?.StopSyncPlaybackForSettings(); RefreshSyncUi(); });
+
+    private void SyncOpenMidi_Click(object? sender, RoutedEventArgs e)
+        => _mainWindow?.OpenMidiForEnsemble();
 
     private List<int> CurrentVoiceSelection()
     {
@@ -509,34 +452,28 @@ public partial class EnsembleWindow : Window
         RefreshSyncUi();
     }
 
-    private void SyncTranspose_Changed(object? sender, Avalonia.Controls.Primitives.RangeBaseValueChangedEventArgs e)
-    {
-        if (_syncUiUpdating) return;
-        int t = (int)(SliderSyncTranspose?.Value ?? 0);
-        _syncTranspose = t;
-        if (TxtSyncTranspose != null) TxtSyncTranspose.Text = t > 0 ? $"+{t}" : t.ToString();
-        _sync?.SetSelfTranspose(t);
-        PushMaskToMainWindow();
-    }
-
-    private void SyncUnifyTranspose_Click(object? sender, RoutedEventArgs e)
-    {
-        if (_sync is not { IsHost: true }) return;
-        _sync.HostSetUnifiedTranspose(_syncTranspose);
-        RefreshSyncUi();
-    }
-
-    private void SyncClearTranspose_Click(object? sender, RoutedEventArgs e)
-    {
-        if (_sync is not { IsHost: true }) return;
-        _sync.HostSetUnifiedTranspose(null);
-        RefreshSyncUi();
-    }
-
     private void SyncReady_Click(object? sender, RoutedEventArgs e)
     {
         if (_sync == null || _syncUiUpdating) return;
         _sync.SetSelfReady(ChkSyncReady?.IsChecked == true);
+        RefreshSyncUi();
+    }
+
+    private void SyncPreview_Click(object? sender, RoutedEventArgs e)
+    {
+        if (_sync is not { IsHost: true } session) return;
+        SyncTrackFromMainWindow();
+        if (_syncFingerprint.Length == 0)
+        {
+            if (TxtSyncHint != null) TxtSyncHint.Text = "请先点右上角「选择 MIDI…」选一首曲子。";
+            return;
+        }
+        if (_sync.SelfVoice.Length == 0 && (_mainWindow?.SyncVoiceCountForSettings() ?? 0) > 0)
+        {
+            _sync.SetSelfVoice("1");
+            PushMaskToMainWindow();
+        }
+        session.HostStart(_mainWindow?.SyncProgressSecondsForSettings() ?? 0, preview: true);
         RefreshSyncUi();
     }
 
@@ -552,22 +489,15 @@ public partial class EnsembleWindow : Window
                 session.HostResume(_mainWindow?.SyncProgressSecondsForSettings() ?? 0);
                 break;
             default:
+                SyncTrackFromMainWindow();
                 if (_syncFingerprint.Length == 0)
                 {
-                    SaySync("本机还没载入 MIDI，无法开演。先回主界面导入一首。");
+                    if (TxtSyncHint != null) TxtSyncHint.Text = "请先点右上角「选择 MIDI…」选一首曲子。";
                     return;
                 }
-                if (!session.AllReady())
-                    _mainWindow?.InsertSyncLogForSettings("远程同演：还有人没就绪，房主仍然开演。");
                 session.HostStart(_mainWindow?.SyncProgressSecondsForSettings() ?? 0);
                 break;
         }
-        RefreshSyncUi();
-    }
-
-    private void SyncSeek_Click(object? sender, RoutedEventArgs e)
-    {
-        _sync?.HostSeek(_mainWindow?.SyncProgressSecondsForSettings() ?? 0);
         RefreshSyncUi();
     }
 
@@ -597,7 +527,7 @@ public partial class EnsembleWindow : Window
         foreach (var p in peers)
         {
             if (p.Ready) ready++;
-            else notReady.Add(p.Name.Length > 0 ? p.Name : "（没写名字）");
+            else notReady.Add(p.Name.Length > 0 ? p.Name : "未命名");
         }
         return new SyncUiState
         {
@@ -621,8 +551,8 @@ public partial class EnsembleWindow : Window
             {
                 SyncTransport.Playing => "⏸ 暂停",
                 SyncTransport.Paused => "▶ 继续",
-                SyncTransport.Stopped => "▶ 重新开演",
-                _ => $"▶ 开演 ({s.CountdownSec}s 倒数)",
+                SyncTransport.Stopped => "▶ 重新开始",
+                _ => $"▶ 开始合奏 ({s.CountdownSec}s)",
             };
             BtnSyncPrimary.IsEnabled = s.IsHost && s.Transport switch
             {
@@ -636,16 +566,11 @@ public partial class EnsembleWindow : Window
             BtnSyncPreview.IsVisible = s.IsHost;
             BtnSyncPreview.IsEnabled = s.IsHost && s.HasTrack && s.Transport != SyncTransport.Playing;
         }
-        bool hostCanControl = s.IsHost && s.Transport is SyncTransport.Playing or SyncTransport.Paused;
-        if (BtnSyncSeek != null)
-        {
-            BtnSyncSeek.IsVisible = s.IsHost;
-            BtnSyncSeek.IsEnabled = hostCanControl;
-        }
+        bool hostCanStop = s.IsHost && s.Transport is SyncTransport.Playing or SyncTransport.Paused;
         if (BtnSyncStop != null)
         {
-            BtnSyncStop.IsVisible = s.IsHost;
-            BtnSyncStop.IsEnabled = hostCanControl;
+            BtnSyncStop.IsVisible = hostCanStop;
+            BtnSyncStop.IsEnabled = hostCanStop;
         }
         if (TxtSyncMemberControl != null) TxtSyncMemberControl.IsVisible = !s.IsHost;
         if (TxtSyncHint != null) TxtSyncHint.Text = SyncHintText(s);
@@ -656,26 +581,20 @@ public partial class EnsembleWindow : Window
         switch (s.Transport)
         {
             case SyncTransport.Playing when s.LeadIn:
-                return s.IsHost ? "倒数中，到点全场一起开始。" : "倒数中，到点跟大家一起开始。";
+                return "倒数中，请切到目标窗口（试听测试无需切窗）。";
             case SyncTransport.Playing:
-                return s.IsHost
-                    ? "演奏中，要停就点「暂停」；要挪位置，先拖主界面的进度条再点「跳转」。"
-                    : "演奏中，暂停 / 继续 / 跳转 / 停止都由房主控制，你不用操作。";
+                return s.IsHost ? "演奏中，可随时点「暂停」或「停止」。" : "演奏中，由房主控制暂停与停止。";
             case SyncTransport.Paused:
-                return s.IsHost
-                    ? "已暂停，点「▶ 继续」接着弹（会再倒数几秒），或点「停止」结束本轮。"
-                    : "已暂停，等房主点「继续」，你不用操作。";
+                return s.IsHost ? "已暂停，点「▶ 继续」接着弹，或点「停止」。" : "已暂停，等房主继续。";
             case SyncTransport.Stopped:
-                return s.IsHost
-                    ? "已停止，点「重新开演」从当前位置再来一轮。"
-                    : "已停止，等房主重新开演。";
+                return s.IsHost ? "已停止，点「▶ 重新开始」再来一轮。" : "已停止，等房主重新开始。";
         }
 
-        if (!s.HasTrack) return "本机尚未载入 MIDI。点右侧「导入 MIDI…」选一首曲子即可开演或试听。";
-        if (!s.IsHost) return "等房主开演。你先勾好自己的声部，再点「我就绪了」。";
-        if (s.Peers < 2) return "还没有别人进来，点「复制邀请串」把朋友叫进来。";
-        if (s.Ready < s.Peers) return $"还有 {s.Peers - s.Ready} 人没就绪：{s.NotReadyNames}。都就绪后点「开演」。";
-        return "全员就绪，点「开演」，倒数结束前切到目标窗口。";
+        if (!s.HasTrack) return "第一步：点右侧「选择 MIDI…」选一首和朋友一样的曲子。";
+        if (!s.IsHost) return "选好声部后勾选「我准备好了」，等房主点开始或试听测试。";
+        if (s.Peers < 2) return "点上方「复制邀请码」发给朋友；也可以先点「试听测试」听一下效果。";
+        if (s.Ready < s.Peers) return $"还有 {s.Peers - s.Ready} 人未准备（{s.NotReadyNames}），准备好后点「开始合奏」。";
+        return "全员已准备！可先点「试听测试」确认同步，或直接点「开始合奏」。";
     }
 
     private void SaySync(string message)
@@ -706,7 +625,8 @@ public partial class EnsembleWindow : Window
             _mainWindow?.ClearSyncMaskForSettings();
             return;
         }
-        _mainWindow?.ApplySyncMaskForSettings(ParseVoices(session.SelfVoice), session.SelfTranspose);
+        int localTranspose = _mainWindow?.LocalTransposeForSettings ?? 0;
+        _mainWindow?.ApplySyncMaskForSettings(ParseVoices(session.SelfVoice), localTranspose);
     }
 
     internal void FillSyncPageForDev(string state = "idle")
@@ -752,28 +672,14 @@ public partial class EnsembleWindow : Window
         if (SyncLobbyPanel != null) SyncLobbyPanel.IsVisible = false;
         if (SyncRoomPanel != null) SyncRoomPanel.IsVisible = true;
         if (TxtSyncRoomBadge != null) TxtSyncRoomBadge.Text = "房间：小明的琴房";
-        if (TxtSyncConnPill != null) TxtSyncConnPill.Text = "已连接 · 长轮询";
+        if (TxtSyncConnPill != null) TxtSyncConnPill.Text = "3 人在线";
         if (BtnSyncCopyInvite != null) BtnSyncCopyInvite.IsVisible = isHost;
-        if (TxtSyncMemberHeader != null) TxtSyncMemberHeader.Text = "房间成员 (3/32)";
-        if (TxtSyncReadyCount != null) TxtSyncReadyCount.Text = "2/3 已就绪";
-        if (TxtSyncTrack != null) TxtSyncTrack.Text = "夜曲 Op.9 No.2.mid（指纹 3f2a91c4d8e05b76）";
-        if (TxtSyncSpeed != null)
-        {
-            string stateText = transport switch
-            {
-                SyncTransport.Playing => "演奏中",
-                SyncTransport.Paused => "已暂停",
-                SyncTransport.Stopped => "已停止",
-                _ => "等待开演",
-            };
-            TxtSyncSpeed.Text = $"{stateText} · 速度 100% · 房主统一移调 -5";
-        }
-        if (TxtSyncTranspose != null) TxtSyncTranspose.Text = "-5";
-        if (SliderSyncTranspose != null) { SliderSyncTranspose.Value = -5; SliderSyncTranspose.IsEnabled = isHost; }
+        if (RowSyncCountdown != null) RowSyncCountdown.IsVisible = isHost;
+        if (TxtSyncMemberHeader != null) TxtSyncMemberHeader.Text = "房间成员 (3)";
+        if (TxtSyncReadyCount != null) TxtSyncReadyCount.Text = "2/3 已准备";
+        if (TxtSyncTrack != null) TxtSyncTrack.Text = "夜曲 Op.9 No.2.mid";
         if (ChkSyncReady != null) ChkSyncReady.IsChecked = true;
         if (CmbSyncCountdown != null) CmbSyncCountdown.SelectedIndex = 1;
-        if (BtnSyncUnifyTranspose != null) BtnSyncUnifyTranspose.IsVisible = isHost;
-        if (BtnSyncClearTranspose != null) BtnSyncClearTranspose.IsVisible = isHost;
 
         ApplySyncTransportUi(new SyncUiState
         {
@@ -787,9 +693,9 @@ public partial class EnsembleWindow : Window
         });
 
         _syncPeerRows.Clear();
-        _syncPeerRows.Add(new SyncPeerRow { Mark = "●", Initial = "明", Name = "小明（我）", Voices = "声部 1、3", Transpose = "-5", ReadyText = "已就绪" });
-        _syncPeerRows.Add(new SyncPeerRow { Mark = "", Initial = "红", Name = "小红", Voices = "声部 2、4", Transpose = "-5", ReadyText = "已就绪" });
-        _syncPeerRows.Add(new SyncPeerRow { Mark = "", Initial = "王", Name = "老王", Voices = "（未选声部）", Transpose = "+0", ReadyText = "未就绪" });
+        _syncPeerRows.Add(new SyncPeerRow { Mark = "●", Initial = "明", Name = "小明（我）", Voices = "声部 1、3", ReadyText = "已准备" });
+        _syncPeerRows.Add(new SyncPeerRow { Mark = "", Initial = "红", Name = "小红", Voices = "声部 2、4", ReadyText = "已准备" });
+        _syncPeerRows.Add(new SyncPeerRow { Mark = "", Initial = "王", Name = "老王", Voices = "未选声部", ReadyText = "未准备" });
 
         _syncVoiceRows.Clear();
         string[] names = { "主旋律", "和声", "贝斯", "鼓" };
@@ -800,7 +706,7 @@ public partial class EnsembleWindow : Window
                 Index = v,
                 Label = $"{v + 1}. {names[v]}",
                 IsMine = v == 0 || v == 2,
-                Tip = "勾上就是由你弹这个声部。别人也可以勾同一个，名单上看得见。",
+                Tip = "勾上即由你弹奏这个声部",
             });
         }
     }
