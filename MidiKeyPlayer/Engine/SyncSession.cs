@@ -9,6 +9,7 @@ internal sealed class SyncSession : IDisposable
     public event Action? RoomChanged;
 
     public event Action<double>? StartRequested;
+    public event Action<double>? PreviewRequested;
     public event Action? PauseRequested;
     public event Action? ResumeRequested;
     public event Action<double>? SeekRequested;
@@ -187,6 +188,7 @@ internal sealed class SyncSession : IDisposable
         RoomChanged?.Invoke();
 
         if (delayMs <= 0) SeekRequested?.Invoke(position);
+        else if (msg.Preview == true) PreviewRequested?.Invoke(position);
         else StartRequested?.Invoke(position);
     }
 
@@ -236,7 +238,7 @@ internal sealed class SyncSession : IDisposable
         _relay?.Send(new SyncMessage { T = SyncKind.Xpose, Xpose = semitones });
     }
 
-    internal void HostStart(double positionSec)
+    internal void HostStart(double positionSec, bool preview = false)
     {
         if (!_isHost) return;
         int delayMs = _countdownSec * 1000;
@@ -257,9 +259,14 @@ internal sealed class SyncSession : IDisposable
             DelayMs = delayMs,
             PositionSec = positionSec,
             SentAt = sentAt,
+            Preview = preview ? true : null,
         });
         RoomChanged?.Invoke();
-        FireAfterDelay(delayMs, () => StartRequested?.Invoke(positionSec));
+        FireAfterDelay(delayMs, () =>
+        {
+            if (preview) PreviewRequested?.Invoke(positionSec);
+            else StartRequested?.Invoke(positionSec);
+        });
     }
 
     private void FireAfterDelay(int delayMs, Action action)

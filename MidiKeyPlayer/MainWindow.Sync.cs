@@ -143,6 +143,41 @@ public partial class MainWindow
         _syncLeadTimer = null;
     }
 
+    internal void OpenMidiForEnsemble()
+        => BtnOpen_Click(null, new Avalonia.Interactivity.RoutedEventArgs());
+
+    internal void StartSyncPreviewForSettings(double positionSec, int leadInMs = 0)
+    {
+        CancelSyncLeadIn();
+        if (leadInMs > 0)
+        {
+            double sec = leadInMs / 1000.0;
+            InsertLog($"远程同演试听：{sec:F1} 秒后发声（不发按键，仅本机试听）。");
+            LblStatus.Foreground = WarningBrush;
+            LblStatus.Text = $"远程同演试听：{sec:F1} 秒后发声…";
+
+            _syncLeadTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(Math.Max(1, leadInMs)) };
+            _syncLeadTimer.Tick += (_, _) =>
+            {
+                CancelSyncLeadIn();
+                StartSyncPreviewCore(positionSec);
+            };
+            _syncLeadTimer.Start();
+            return;
+        }
+        StartSyncPreviewCore(positionSec);
+    }
+
+    private void StartSyncPreviewCore(double positionSec)
+    {
+        StopPreviewAudio();
+        if (_engine is { IsRunning: true }) StopPlaybackNow();
+        if (SliderProgress != null)
+            SliderProgress.Value = System.Math.Clamp(positionSec, 0, System.Math.Max(0.1, SliderProgress.Maximum));
+        _previewSeconds = System.Math.Max(0, positionSec);
+        StartPreviewAudio();
+    }
+
     internal void StartSyncPlaybackForSettings(double positionSec, int leadInMs = 0, Action<string>? onFail = null)
     {
         if (_engine is { IsRunning: true, IsPaused: true })
@@ -198,6 +233,8 @@ public partial class MainWindow
     internal void PauseSyncPlaybackForSettings()
     {
         CancelSyncLeadIn();
+        if (_previewOn || (_previewSeq?.IsRunning ?? false))
+            StopPreviewAudio();
         if (_engine is { IsRunning: true, IsPaused: false })
         {
             _engine.Pause();
@@ -244,6 +281,8 @@ public partial class MainWindow
     internal void StopSyncPlaybackForSettings()
     {
         CancelSyncLeadIn();
+        if (_previewOn || (_previewSeq?.IsRunning ?? false))
+            StopPreviewAudio();
         StopPlaybackNow();
     }
 

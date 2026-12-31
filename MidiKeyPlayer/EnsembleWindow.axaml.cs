@@ -121,9 +121,36 @@ public partial class EnsembleWindow : Window
         if (hadRoom) _mainWindow?.ClearSyncMaskForSettings();
     }
 
+    internal void OnMainTrackChanged()
+        => Dispatcher.UIThread.Post(() =>
+        {
+            SyncTrackFromMainWindow();
+            RefreshSyncUi();
+        });
+
+    private void SyncTrackFromMainWindow()
+    {
+        string fp = _mainWindow?.SyncTrackFingerprintForSettings() ?? "";
+        bool changed = fp != _syncFingerprint;
+        _syncFingerprint = fp;
+        if (fp.Length > 0 && _sync != null)
+        {
+            int curCount = _mainWindow?.SyncVoiceCountForSettings() ?? 0;
+            if (changed || curCount == 0)
+                _mainWindow?.PrepareSyncTracksForSettings();
+
+            if (_sync.SelfVoice.Length == 0 && (_mainWindow?.SyncVoiceCountForSettings() ?? 0) > 0)
+            {
+                _sync.SetSelfVoice("1");
+                PushMaskToMainWindow();
+            }
+        }
+    }
+
     private void RefreshSyncUi()
     {
         UpdateRelayPillText();
+        SyncTrackFromMainWindow();
 
         bool inRoom = _sync != null && _sync.Connection != SyncConnState.Offline;
         if (SyncLobbyPanel != null) SyncLobbyPanel.IsVisible = !inRoom;
@@ -346,6 +373,7 @@ public partial class EnsembleWindow : Window
         session.ConnectionChanged += OnSyncConnectionChanged;
         session.RoomChanged += OnSyncRoomChanged;
         session.StartRequested += OnSyncStartRequested;
+        session.PreviewRequested += OnSyncPreviewRequested;
         session.PauseRequested += OnSyncPauseRequested;
         session.ResumeRequested += OnSyncResumeRequested;
         session.SeekRequested += OnSyncSeekRequested;
@@ -415,9 +443,40 @@ public partial class EnsembleWindow : Window
     private void OnSyncStartRequested(double positionSec)
         => Dispatcher.UIThread.Post(() =>
         {
-            _mainWindow?.StartSyncPlaybackForSettings(positionSec, _sync?.LeadInMs ?? 0);
+            if (ChkSyncPreviewOnly?.IsChecked == true)
+                _mainWindow?.StartSyncPreviewForSettings(positionSec, _sync?.LeadInMs ?? 0);
+            else
+                _mainWindow?.StartSyncPlaybackForSettings(positionSec, _sync?.LeadInMs ?? 0);
             RefreshSyncUi();
         });
+
+    private void OnSyncPreviewRequested(double positionSec)
+        => Dispatcher.UIThread.Post(() =>
+        {
+            _mainWindow?.StartSyncPreviewForSettings(positionSec, _sync?.LeadInMs ?? 0);
+            RefreshSyncUi();
+        });
+
+    private void SyncOpenMidi_Click(object? sender, RoutedEventArgs e)
+        => _mainWindow?.OpenMidiForEnsemble();
+
+    private void SyncPreview_Click(object? sender, RoutedEventArgs e)
+    {
+        if (_sync is not { IsHost: true } session) return;
+        SyncTrackFromMainWindow();
+        if (_syncFingerprint.Length == 0)
+        {
+            SaySync("本机还没载入 MIDI，无法试听。点右侧「导入 MIDI…」选一首曲子。");
+            return;
+        }
+        if (_sync.SelfVoice.Length == 0 && (_mainWindow?.SyncVoiceCountForSettings() ?? 0) > 0)
+        {
+            _sync.SetSelfVoice("1");
+            PushMaskToMainWindow();
+        }
+        session.HostStart(_mainWindow?.SyncProgressSecondsForSettings() ?? 0, preview: true);
+        RefreshSyncUi();
+    }
 
     private void OnSyncPauseRequested()
         => Dispatcher.UIThread.Post(() => { _mainWindow?.PauseSyncPlaybackForSettings(); RefreshSyncUi(); });
@@ -572,6 +631,11 @@ public partial class EnsembleWindow : Window
                 _ => s.HasTrack,
             };
         }
+        if (BtnSyncPreview != null)
+        {
+            BtnSyncPreview.IsVisible = s.IsHost;
+            BtnSyncPreview.IsEnabled = s.IsHost && s.HasTrack && s.Transport != SyncTransport.Playing;
+        }
         bool hostCanControl = s.IsHost && s.Transport is SyncTransport.Playing or SyncTransport.Paused;
         if (BtnSyncSeek != null)
         {
@@ -607,7 +671,7 @@ public partial class EnsembleWindow : Window
                     : "已停止，等房主重新开演。";
         }
 
-        if (!s.HasTrack) return "主界面还没载入 MIDI。先回主界面导入一首，再回来开演。";
+        if (!s.HasTrack) return "本机尚未载入 MIDI。点右侧「导入 MIDI…」选一首曲子即可开演或试听。";
         if (!s.IsHost) return "等房主开演。你先勾好自己的声部，再点「我就绪了」。";
         if (s.Peers < 2) return "还没有别人进来，点「复制邀请串」把朋友叫进来。";
         if (s.Ready < s.Peers) return $"还有 {s.Peers - s.Ready} 人没就绪：{s.NotReadyNames}。都就绪后点「开演」。";

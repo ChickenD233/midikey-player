@@ -231,13 +231,17 @@ function handleSend(string $dataDir, string $roomKey): void
                 $pos = (isset($msg['positionSec']) && is_numeric($msg['positionSec']))
                     ? max(0.0, (float)$msg['positionSec'])
                     : 0.0;
-                appendEvent($room, $now, $peerId, true, [
+                $evPayload = [
                     't' => 'start',
                     'from' => $peerId,
                     'delayMs' => $delayMs,
                     'positionSec' => $pos,
                     'eventServerMs' => $now,
-                ]);
+                ];
+                if (($msg['preview'] ?? false) === true) {
+                    $evPayload['preview'] = true;
+                }
+                appendEvent($room, $now, $peerId, true, $evPayload);
                 break;
 
             case 'pause':

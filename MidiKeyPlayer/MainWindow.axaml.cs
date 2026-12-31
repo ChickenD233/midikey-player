@@ -2163,6 +2163,7 @@ public partial class MainWindow : Window
                 ScanMidiFolder(dir);
             RefreshFolderUi();
             CancelScheduleIfTrackDiffers();
+            _ensembleWindow?.OnMainTrackChanged();
             return true;
         }
         catch (Exception ex)

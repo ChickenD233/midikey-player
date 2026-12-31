@@ -163,6 +163,8 @@ internal sealed class SyncMessage
 
     [JsonPropertyName("on")] public bool? On { get; set; }
 
+    [JsonPropertyName("preview")] public bool? Preview { get; set; }
+
     [JsonPropertyName("peers")] public List<SyncPeerInfo>? Peers { get; set; }
 
     [JsonPropertyName("reason")] public string? Reason { get; set; }

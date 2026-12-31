@@ -307,21 +307,24 @@
                   BorderBrush="{DynamicResource BrushBorder}" BorderThickness="1">
             <StackPanel Spacing="8">
               <Grid ColumnDefinitions="*,Auto">
-                <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="14" VerticalAlignment="Center">
                   <CheckBox x:Name="ChkSyncReady" Content="我就绪了"
                             FontSize="{DynamicResource FontBody}" FontWeight="SemiBold"
                             Click="SyncReady_Click"/>
-                  <TextBlock x:Name="TxtSyncSpeed" Text="等待开演 · 速度 100%"
-                             VerticalAlignment="Center"
-                             FontSize="{DynamicResource FontSmall}"
-                             Foreground="{DynamicResource BrushTextSecondary}"/>
+                  <CheckBox x:Name="ChkSyncPreviewOnly" Content="仅试听（不发按键）"
+                            FontSize="{DynamicResource FontSmall}"
+                            ToolTip.Tip="勾选后收到开演指令时只用本机合成器发声，不发送模拟按键，适合测试联机是否对齐"/>
                 </StackPanel>
 
                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                  <TextBlock x:Name="TxtSyncMemberControl" Text="由房主控制开演与暂停"
+                  <TextBlock x:Name="TxtSyncMemberControl" Text="由房主控制开演与试听"
                              IsVisible="False" VerticalAlignment="Center"
                              FontSize="{DynamicResource FontSmall}"
                              Foreground="{DynamicResource BrushTextMuted}"/>
+                  <Button x:Name="BtnSyncPreview" Content="🔊 试听合奏" Classes="secondary"
+                          Padding="12,8" FontSize="{DynamicResource FontSmall}"
+                          ToolTip.Tip="通过香港中转站广播试听指令，全员倒数后同时发声（不发按键），用来验证联机与同步"
+                          Click="SyncPreview_Click"/>
                   <Button x:Name="BtnSyncPrimary" Content="▶ 开演" Classes="accent"
                           Padding="18,8" FontSize="{DynamicResource FontBody}" FontWeight="SemiBold"
                           Click="SyncPrimary_Click"/>
@@ -334,10 +337,16 @@
                 </StackPanel>
               </Grid>
 
-              <TextBlock x:Name="TxtSyncHint" Text="全员就绪后点击开演，倒数结束前切到目标窗口"
-                         TextWrapping="Wrap" HorizontalAlignment="Right"
-                         FontSize="{DynamicResource FontSmall}"
-                         Foreground="{DynamicResource BrushTextSecondary}"/>
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                <TextBlock Grid.Column="0" x:Name="TxtSyncSpeed" Text="等待开演 · 速度 100%"
+                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                           FontSize="{DynamicResource FontSmall}"
+                           Foreground="{DynamicResource BrushTextSecondary}"/>
+                <TextBlock Grid.Column="1" x:Name="TxtSyncHint" Text="全员就绪后点击开演，倒数结束前切到目标窗口"
+                           TextWrapping="Wrap" HorizontalAlignment="Right"
+                           FontSize="{DynamicResource FontSmall}"
+                           Foreground="{DynamicResource BrushTextSecondary}"/>
+              </Grid>
             </StackPanel>
           </Border>
 
@@ -432,9 +441,14 @@
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
                   <StackPanel Margin="14,12" Spacing="12">
 
-                    <StackPanel Spacing="3">
-                      <TextBlock Text="当前曲目与指纹" FontSize="{DynamicResource FontCaption}"
-                                 Foreground="{DynamicResource BrushTextMuted}"/>
+                    <StackPanel Spacing="4">
+                      <Grid ColumnDefinitions="*,Auto">
+                        <TextBlock Grid.Column="0" Text="当前曲目与指纹" FontSize="{DynamicResource FontCaption}"
+                                   Foreground="{DynamicResource BrushTextMuted}" VerticalAlignment="Center"/>
+                        <Button Grid.Column="1" x:Name="BtnSyncOpenMidi" Content="导入 MIDI…" Classes="secondary"
+                                FontSize="{DynamicResource FontCaption}" Padding="8,2"
+                                Click="SyncOpenMidi_Click"/>
+                      </Grid>
                       <TextBlock x:Name="TxtSyncTrack" Text="本机尚未载入 MIDI"
                                  TextWrapping="Wrap" FontSize="{DynamicResource FontSmall}"/>
                     </StackPanel>
