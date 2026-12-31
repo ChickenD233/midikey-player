@@ -4737,6 +4737,12 @@ public partial class MainWindow : Window
             return;
         }
 
+        if (_ensembleWindow != null)
+        {
+            try { _ensembleWindow.Close(); } catch { }
+            _ensembleWindow = null;
+        }
+
         if (WindowState == WindowState.Normal)
         {
             _cfg.WindowW = (int)Math.Round(ClientSize.Width);

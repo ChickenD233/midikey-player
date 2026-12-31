@@ -118,6 +118,7 @@ internal sealed class SyncSession : IDisposable
         _relay = null;
         if (relay != null)
         {
+            relay.Disconnect(closeRoom: _isHost);
             relay.Dispose();
         }
         _anchor = SyncAnchor.Idle;
@@ -163,6 +164,15 @@ internal sealed class SyncSession : IDisposable
                 _anchor = SyncAnchor.Idle;
                 _pausedPosition = 0;
                 _transport = SyncTransport.Stopped;
+                RoomChanged?.Invoke();
+                StopRequested?.Invoke();
+                break;
+
+            case SyncKind.Closed:
+                _anchor = SyncAnchor.Idle;
+                _pausedPosition = 0;
+                _transport = SyncTransport.Idle;
+                lock (_peers) _peers = new List<SyncPeerInfo>();
                 RoomChanged?.Invoke();
                 StopRequested?.Invoke();
                 break;

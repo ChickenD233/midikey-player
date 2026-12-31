@@ -165,6 +165,8 @@ internal sealed class SyncMessage
 
     [JsonPropertyName("preview")] public bool? Preview { get; set; }
 
+    [JsonPropertyName("closeRoom")] public bool? CloseRoom { get; set; }
+
     [JsonPropertyName("peers")] public List<SyncPeerInfo>? Peers { get; set; }
 
     [JsonPropertyName("reason")] public string? Reason { get; set; }
@@ -191,6 +193,7 @@ internal static class SyncKind
     internal const string Stop = "stop";
     internal const string Welcome = "welcome";
     internal const string Roster = "roster";
+    internal const string Closed = "closed";
     internal const string Error = "error";
 }
 

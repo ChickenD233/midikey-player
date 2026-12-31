@@ -110,14 +110,11 @@ function handleJoin(string $dataDir, string $roomKey): void
         $now = nowMs();
         pruneStalePeers($room, $now);
 
-        if (empty($room['verifier'])) {
+        if (empty($room['verifier']) || count($room['peers']) === 0) {
             $room['verifier'] = $verifier;
+            $room['events'] = [];
         } elseif (!hash_equals((string)$room['verifier'], $verifier)) {
-            if (count($room['peers']) === 0 && ($now - ($room['updatedAt'] ?? 0)) > 3600000) {
-                $room['verifier'] = $verifier;
-            } else {
-                return ['error' => '密码不对', 'status' => 403];
-            }
+            return ['error' => '密码不对', 'status' => 403];
         }
 
         if (!isset($room['peers'][$peerId]) && count($room['peers']) >= MAX_PEERS) {
@@ -176,6 +173,10 @@ function handleSend(string $dataDir, string $roomKey): void
     $result = withRoomLock($dataDir, $roomKey, false, function (array &$room) use ($peerId, $token, $type, $msg) {
         $now = nowMs();
         if (!isset($room['peers'][$peerId])) {
+            $closed = collectClosedEvents($room, $since, $peerId);
+            if (count($closed) > 0) {
+                return ['seq' => $room['seq'], 'events' => $closed, 'serverMs' => $now];
+            }
             return ['error' => '成员不在房间里', 'status' => 401];
         }
 
@@ -202,8 +203,21 @@ function handleSend(string $dataDir, string $roomKey): void
 
         switch ($type) {
             case 'leave':
+                $closeRoom = (($msg['closeRoom'] ?? false) === true);
                 unset($room['peers'][$peerId]);
-                appendRosterEvent($room, $now);
+                if ($closeRoom) {
+                    $room['peers'] = [];
+                    $room['verifier'] = '';
+                    appendEvent($room, $now, $peerId, true, [
+                        't' => 'closed',
+                        'reason' => '房主已关闭房间',
+                    ]);
+                } elseif (count($room['peers']) === 0) {
+                    $room['verifier'] = '';
+                    $room['events'] = [];
+                } else {
+                    appendRosterEvent($room, $now);
+                }
                 break;
 
             case 'ready':
@@ -291,6 +305,10 @@ function handlePoll(string $dataDir, string $roomKey): void
     $initial = withRoomLock($dataDir, $roomKey, false, function (array &$room) use ($peerId, $token, $since) {
         $now = nowMs();
         if (!isset($room['peers'][$peerId])) {
+            $closed = collectClosedEvents($room, $since, $peerId);
+            if (count($closed) > 0) {
+                return ['seq' => $room['seq'], 'events' => $closed, 'serverMs' => $now];
+            }
             return ['error' => '成员不在房间里', 'status' => 401];
         }
         if (!hash_equals((string)$room['peers'][$peerId]['token'], $token)) {
@@ -461,11 +479,18 @@ function readRoomSnapshot(string $file, string $peerId, string $token, int $sinc
     }
 
     $room = decodeRoom($raw);
-    if (!isset($room['peers'][$peerId]) || !hash_equals((string)$room['peers'][$peerId]['token'], $token)) {
+    $now = nowMs();
+    if (!isset($room['peers'][$peerId])) {
+        $closed = collectClosedEvents($room, $since, $peerId);
+        if (count($closed) > 0) {
+            return ['seq' => $room['seq'], 'events' => $closed, 'serverMs' => $now];
+        }
+        return ['error' => '成员身份已失效', 'status' => 401];
+    }
+    if (!hash_equals((string)$room['peers'][$peerId]['token'], $token)) {
         return ['error' => '成员身份已失效', 'status' => 401];
     }
 
-    $now = nowMs();
     return [
         'seq' => $room['seq'],
         'events' => collectEvents($room, $since, $peerId, $now),
@@ -501,9 +526,31 @@ function pruneStalePeers(array &$room, int $nowMs): bool
         }
     }
     if ($removed) {
-        appendRosterEvent($room, $nowMs);
+        if (count($room['peers']) === 0) {
+            $room['verifier'] = '';
+            $room['events'] = [];
+        } else {
+            appendRosterEvent($room, $nowMs);
+        }
     }
     return $removed;
+}
+
+function collectClosedEvents(array $room, int $since, string $peerId): array
+{
+    $out = [];
+    foreach ($room['events'] as $ev) {
+        if (($ev['seq'] ?? 0) <= $since) {
+            continue;
+        }
+        if (($ev['from'] ?? '') === $peerId) {
+            continue;
+        }
+        if (($ev['msg']['t'] ?? '') === 'closed') {
+            $out[] = $ev['msg'];
+        }
+    }
+    return $out;
 }
 
 function appendRosterEvent(array &$room, int $nowMs): void

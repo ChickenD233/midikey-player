@@ -320,6 +320,21 @@ internal sealed class SyncRelay : IDisposable
 
     private void OnMessage(SyncMessage msg)
     {
+        if (msg.T == SyncKind.Closed)
+        {
+            SetConn(SyncConnState.Offline);
+            _token = "";
+            lock (_gate)
+            {
+                try { _cts?.Cancel(); } catch { }
+                _cts = null;
+            }
+            string reason = string.IsNullOrWhiteSpace(msg.Reason) ? "房主已关闭房间" : msg.Reason!;
+            Log?.Invoke($"远程同演：{reason}。");
+            MessageReceived?.Invoke(msg);
+            Faulted?.Invoke($"远程同演：{reason}。");
+            return;
+        }
         if (msg.T == SyncKind.Error)
         {
             Log?.Invoke($"远程同演：房间拒绝了这次连接（{msg.Reason}）。");
@@ -329,33 +344,42 @@ internal sealed class SyncRelay : IDisposable
         MessageReceived?.Invoke(msg);
     }
 
-    public void Disconnect()
+    public void Disconnect(bool closeRoom = false)
     {
         string token = _token;
         bool wasOnline = _conn == SyncConnState.Online;
         SetConn(SyncConnState.Offline);
         _token = "";
 
-        if (wasOnline && token.Length > 0)
-        {
-            var leaveMsg = new SyncMessage { T = SyncKind.Leave, Id = _peerId, Token = token };
-            _ = Task.Run(async () =>
-            {
-                using var shortCts = new CancellationTokenSource(1500);
-                await SendAsync(leaveMsg, token, shortCts.Token).ConfigureAwait(false);
-            });
-        }
-
         lock (_gate)
         {
             try { _cts?.Cancel(); } catch { }
             _cts = null;
         }
+
+        if (wasOnline && token.Length > 0)
+        {
+            var leaveMsg = new SyncMessage
+            {
+                T = SyncKind.Leave,
+                Id = _peerId,
+                Token = token,
+                CloseRoom = closeRoom ? true : null,
+            };
+            try
+            {
+                using var shortCts = new CancellationTokenSource(1200);
+                SendAsync(leaveMsg, token, shortCts.Token).GetAwaiter().GetResult();
+            }
+            catch
+            {
+            }
+        }
     }
 
     public void Dispose()
     {
-        Disconnect();
+        Disconnect(closeRoom: false);
         try { _http.Dispose(); } catch { }
     }
 
