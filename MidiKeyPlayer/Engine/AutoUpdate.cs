@@ -117,7 +117,13 @@ public static class AutoUpdate
             string url = $"https://api.github.com/repos/{Owner}/{Repo}/releases/latest";
             using var resp = await http.GetAsync(url, ct).ConfigureAwait(false);
             if (!resp.IsSuccessStatusCode)
-                return new Result { Error = $"HTTP {(int)resp.StatusCode}", CurrentTag = CurrentVersion };
+            {
+                int code = (int)resp.StatusCode;
+                Persist.LogFile.Append($"[更新] GitHub API 返回 HTTP {code}，改用 releases/latest 跳转兜底。");
+                var fallback = await CheckViaLatestRedirectAsync(skippedTag, ct).ConfigureAwait(false);
+                if (fallback != null) return fallback;
+                return new Result { Error = $"HTTP {code}", CurrentTag = CurrentVersion };
+            }
 
             await using var stream = await resp.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
             using var doc = await JsonDocument.ParseAsync(stream, cancellationToken: ct)
@@ -168,7 +174,54 @@ public static class AutoUpdate
         }
         catch (Exception ex)
         {
+            var fallback = await CheckViaLatestRedirectAsync(skippedTag, ct).ConfigureAwait(false);
+            if (fallback != null) return fallback;
             return new Result { Error = ex.GetType().Name, CurrentTag = CurrentVersion };
+        }
+    }
+
+    private static async Task<Result?> CheckViaLatestRedirectAsync(string? skippedTag, CancellationToken ct)
+    {
+        try
+        {
+            using var handler = new HttpClientHandler { AllowAutoRedirect = false };
+            using var http = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(6) };
+            http.DefaultRequestHeaders.UserAgent.ParseAdd("MidiKeyPlayer-UpdateCheck");
+
+            string latestUrl = $"https://github.com/{Owner}/{Repo}/releases/latest";
+            using var resp = await http.GetAsync(latestUrl, ct).ConfigureAwait(false);
+            string? location = resp.Headers.Location?.ToString();
+            if (string.IsNullOrEmpty(location)) return null;
+
+            const string marker = "/releases/tag/";
+            int idx = location.IndexOf(marker, StringComparison.OrdinalIgnoreCase);
+            if (idx < 0) return null;
+
+            string tag = location[(idx + marker.Length)..].Split('?', '#')[0].Trim('/');
+            if (tag.Length == 0) return null;
+
+            string cleanVer = tag.TrimStart('v', 'V');
+            string releaseUrl = $"https://github.com/{Owner}/{Repo}/releases/tag/{tag}";
+            string assetUrl = $"https://github.com/{Owner}/{Repo}/releases/download/{tag}/MidiKeyPlayer-win-x64-{cleanVer}.zip";
+            bool newer = IsNewer(tag, CurrentVersion);
+
+            return new Result
+            {
+                HasUpdate = newer,
+                LatestTag = cleanVer,
+                CurrentTag = CurrentVersion,
+                ReleaseName = tag,
+                ReleaseUrl = IsAllowedUrl(releaseUrl) ? releaseUrl : ReleasesUrl,
+                AssetUrl = IsAllowedAssetUrl(assetUrl) ? assetUrl : "",
+                Mandatory = false,
+                Skipped = newer && !string.IsNullOrEmpty(skippedTag) &&
+                          string.Equals(cleanVer, skippedTag.TrimStart('v', 'V'),
+                                        StringComparison.OrdinalIgnoreCase)
+            };
+        }
+        catch
+        {
+            return null;
         }
     }
 
