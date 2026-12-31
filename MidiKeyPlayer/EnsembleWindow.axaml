@@ -1,0 +1,602 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:MidiKeyPlayer"
+        x:Class="MidiKeyPlayer.EnsembleWindow"
+        Title="多人合奏"
+        Width="860" Height="720"
+        MinWidth="760" MinHeight="620"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource BrushCanvas}"
+        FontFamily="{DynamicResource FontUi}">
+
+  <Window.Styles>
+    <Style Selector="Window">
+      <Setter Property="Foreground" Value="{DynamicResource BrushText}"/>
+    </Style>
+    <Style Selector="Window TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource BrushText}"/>
+    </Style>
+    <Style Selector="Window Button">
+      <Setter Property="Foreground" Value="{DynamicResource BrushText}"/>
+    </Style>
+    <Style Selector="Window CheckBox">
+      <Setter Property="Foreground" Value="{DynamicResource BrushText}"/>
+    </Style>
+    <Style Selector="Window Button.accent">
+      <Setter Property="Foreground" Value="{DynamicResource BrushAccentText}"/>
+    </Style>
+    <Style Selector="Border.pill">
+      <Setter Property="CornerRadius" Value="999"/>
+      <Setter Property="Padding" Value="10,4"/>
+      <Setter Property="Background" Value="{DynamicResource BrushSurfaceSunken}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource BrushBorder}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+    </Style>
+    <Style Selector="Button.segActive">
+      <Setter Property="Background" Value="{DynamicResource BrushSurface}"/>
+      <Setter Property="Foreground" Value="{DynamicResource BrushText}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource BrushBorder}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="CornerRadius" Value="6"/>
+      <Setter Property="Padding" Value="12,5"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+    </Style>
+    <Style Selector="Button.segIdle">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="Foreground" Value="{DynamicResource BrushTextSecondary}"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="CornerRadius" Value="6"/>
+      <Setter Property="Padding" Value="12,5"/>
+    </Style>
+  </Window.Styles>
+
+  <DockPanel>
+
+    <!-- 顶部标题与模式切换栏 -->
+    <Border DockPanel.Dock="Top" Padding="20,14"
+            Background="{DynamicResource BrushSurface}"
+            BorderBrush="{DynamicResource BrushBorder}" BorderThickness="0,0,0,1">
+      <Grid ColumnDefinitions="*,Auto">
+        <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
+          <TextBlock Text="多人合奏" FontSize="17" FontWeight="SemiBold"/>
+          <TextBlock Text="同一首 MIDI，各自选声部，同时开弹"
+                     FontSize="{DynamicResource FontSmall}"
+                     Foreground="{DynamicResource BrushTextSecondary}"/>
+        </StackPanel>
+
+        <Border Grid.Column="1" VerticalAlignment="Center" Padding="3" CornerRadius="8"
+                Background="{DynamicResource BrushSurfaceSunken}"
+                BorderBrush="{DynamicResource BrushBorder}" BorderThickness="1">
+          <StackPanel Orientation="Horizontal" Spacing="2">
+            <Button x:Name="BtnModeOnline" Content="在线房间" Classes="segActive"
+                    FontSize="{DynamicResource FontSmall}" Click="ModeOnline_Click"/>
+            <Button x:Name="BtnModeSchedule" Content="定时同奏（离线备选）" Classes="segIdle"
+                    FontSize="{DynamicResource FontSmall}" Click="ModeSchedule_Click"/>
+          </StackPanel>
+        </Border>
+      </Grid>
+    </Border>
+
+    <!-- 底部状态栏 -->
+    <Border DockPanel.Dock="Bottom" Padding="20,8"
+            Background="{DynamicResource BrushSurface}"
+            BorderBrush="{DynamicResource BrushBorder}" BorderThickness="0,1,0,0">
+      <Grid ColumnDefinitions="*,Auto">
+        <TextBlock Grid.Column="0" Text="连接采用 HTTPS 长轮询中转（失败自动降级短轮询），不传按键与曲谱文件"
+                   FontSize="{DynamicResource FontCaption}"
+                   Foreground="{DynamicResource BrushTextMuted}" VerticalAlignment="Center"/>
+        <TextBlock Grid.Column="1" Text="最多 32 人"
+                   FontFamily="{DynamicResource FontMono}" FontSize="{DynamicResource FontCaption}"
+                   Foreground="{DynamicResource BrushTextMuted}" VerticalAlignment="Center"/>
+      </Grid>
+    </Border>
+
+    <!-- 主内容区 -->
+    <Grid>
+
+      <!-- 模式一：在线房间 -->
+      <Grid x:Name="OnlineModePanel">
+
+        <!-- 1A. 未进房大厅 -->
+        <DockPanel x:Name="SyncLobbyPanel" IsVisible="True">
+
+          <!-- 中转站状态条 -->
+          <Border DockPanel.Dock="Top" Padding="20,10"
+                  Background="{DynamicResource BrushSurfaceAlt}"
+                  BorderBrush="{DynamicResource BrushBorder}" BorderThickness="0,0,0,1">
+            <StackPanel Spacing="8">
+              <Grid ColumnDefinitions="*,Auto">
+                <Border Grid.Column="0" HorizontalAlignment="Left" Classes="pill"
+                        Background="{DynamicResource BrushSurface}">
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Border Width="8" Height="8" CornerRadius="4" VerticalAlignment="Center"
+                            Background="{DynamicResource BrushAccent}"/>
+                    <TextBlock x:Name="TxtRelayPill"
+                               Text="香港中转站已就绪 · midikeyplayer.h.siyiyun.cn (HTTPS)"
+                               FontSize="{DynamicResource FontSmall}" VerticalAlignment="Center"/>
+                  </StackPanel>
+                </Border>
+
+                <Button Grid.Column="1" x:Name="BtnToggleRelayAdv" Content="高级设置"
+                        Classes="secondary" FontSize="{DynamicResource FontCaption}" Padding="10,4"
+                        Click="ToggleRelayAdv_Click"/>
+              </Grid>
+
+              <!-- 折叠的高级中转地址设置 -->
+              <Border x:Name="RelayAdvPanel" IsVisible="False" Padding="12,10" CornerRadius="8"
+                      Background="{DynamicResource BrushSurface}"
+                      BorderBrush="{DynamicResource BrushBorder}" BorderThickness="1">
+                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+                  <TextBlock Grid.Column="0" Text="自定义中转站域名" VerticalAlignment="Center"
+                             FontSize="{DynamicResource FontSmall}"
+                             Foreground="{DynamicResource BrushTextSecondary}"/>
+                  <TextBox Grid.Column="1" x:Name="TxtSyncBroker"
+                           Watermark="默认：midikeyplayer.h.siyiyun.cn（不带 https://）"
+                           FontFamily="{DynamicResource FontMono}" FontSize="{DynamicResource FontSmall}"/>
+                  <Button Grid.Column="2" Content="恢复默认" Classes="secondary"
+                          FontSize="{DynamicResource FontCaption}" Padding="10,4"
+                          Click="ResetRelayHost_Click"/>
+                </Grid>
+              </Border>
+            </StackPanel>
+          </Border>
+
+          <!-- 双列卡片：创建房间 / 加入房间 -->
+          <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Margin="20,18,20,16" Spacing="14">
+              <Grid ColumnDefinitions="*,*" ColumnSpacing="16">
+
+                <!-- 左卡：创建房间 -->
+                <Border Grid.Column="0" CornerRadius="10"
+                        Background="{DynamicResource BrushSurface}"
+                        BorderBrush="{DynamicResource BrushBorder}" BorderThickness="1">
+                  <DockPanel>
+                    <Border DockPanel.Dock="Top" Padding="16,12"
+                            BorderBrush="{DynamicResource BrushBorder}" BorderThickness="0,0,0,1">
+                      <Grid ColumnDefinitions="*,Auto">
+                        <TextBlock Grid.Column="0" Text="创建房间" FontWeight="SemiBold"
+                                   FontSize="{DynamicResource FontBody}"/>
+                        <TextBlock Grid.Column="1" Text="作为房主主持"
+                                   FontSize="{DynamicResource FontCaption}"
+                                   Foreground="{DynamicResource BrushTextMuted}" VerticalAlignment="Center"/>
+                      </Grid>
+                    </Border>
+
+                    <StackPanel Margin="16" Spacing="12">
+                      <StackPanel Spacing="4">
+                        <TextBlock Text="我的昵称" FontSize="{DynamicResource FontSmall}"
+                                   Foreground="{DynamicResource BrushTextSecondary}"/>
+                        <TextBox x:Name="TxtSyncName" Watermark="输入显示给好友的昵称"
+                                 FontSize="{DynamicResource FontSmall}"/>
+                      </StackPanel>
+
+                      <StackPanel Spacing="4">
+                        <TextBlock Text="房间名" FontSize="{DynamicResource FontSmall}"
+                                   Foreground="{DynamicResource BrushTextSecondary}"/>
+                        <TextBox x:Name="TxtSyncRoom" Watermark="例如：小明的琴房"
+                                 FontSize="{DynamicResource FontSmall}"/>
+                      </StackPanel>
+
+                      <StackPanel Spacing="4">
+                        <TextBlock Text="房间密码（选填）" FontSize="{DynamicResource FontSmall}"
+                                   Foreground="{DynamicResource BrushTextSecondary}"/>
+                        <TextBox x:Name="TxtSyncPass" PasswordChar="●"
+                                 Watermark="留空则凭邀请串直接进入"
+                                 FontSize="{DynamicResource FontSmall}"/>
+                      </StackPanel>
+
+                      <Button x:Name="BtnSyncHost" Content="创建并进入房间"
+                              Classes="accent" HorizontalAlignment="Stretch"
+                              HorizontalContentAlignment="Center" Padding="12,9" Margin="0,6,0,0"
+                              FontSize="{DynamicResource FontBody}" FontWeight="SemiBold"
+                              Click="SyncHost_Click"/>
+                    </StackPanel>
+                  </DockPanel>
+                </Border>
+
+                <!-- 右卡：加入房间 -->
+                <Border Grid.Column="1" CornerRadius="10"
+                        Background="{DynamicResource BrushSurface}"
+                        BorderBrush="{DynamicResource BrushBorder}" BorderThickness="1">
+                  <DockPanel>
+                    <Border DockPanel.Dock="Top" Padding="16,12"
+                            BorderBrush="{DynamicResource BrushBorder}" BorderThickness="0,0,0,1">
+                      <Grid ColumnDefinitions="*,Auto">
+                        <TextBlock Grid.Column="0" Text="加入房间" FontWeight="SemiBold"
+                                   FontSize="{DynamicResource FontBody}"/>
+                        <TextBlock Grid.Column="1" Text="凭邀请串加入"
+                                   FontSize="{DynamicResource FontCaption}"
+                                   Foreground="{DynamicResource BrushTextMuted}" VerticalAlignment="Center"/>
+                      </Grid>
+                    </Border>
+
+                    <DockPanel Margin="16">
+                      <Button DockPanel.Dock="Bottom" x:Name="BtnSyncJoin" Content="加入房间"
+                              Classes="secondary" HorizontalAlignment="Stretch"
+                              HorizontalContentAlignment="Center" Padding="12,9" Margin="0,12,0,0"
+                              FontSize="{DynamicResource FontBody}" FontWeight="SemiBold"
+                              Click="SyncJoin_Click"/>
+
+                      <StackPanel Spacing="12">
+                        <StackPanel Spacing="4">
+                          <TextBlock Text="粘贴好友发来的 mkp:// 邀请串"
+                                     FontSize="{DynamicResource FontSmall}"
+                                     Foreground="{DynamicResource BrushTextSecondary}"/>
+                          <TextBox x:Name="TxtSyncInvite" AcceptsReturn="False" TextWrapping="Wrap"
+                                   Height="78" VerticalContentAlignment="Top"
+                                   Watermark="mkp://midikeyplayer.h.siyiyun.cn|小明的琴房|密码"
+                                   FontFamily="{DynamicResource FontMono}"
+                                   FontSize="{DynamicResource FontSmall}"/>
+                        </StackPanel>
+
+                        <Border Padding="12,10" CornerRadius="8"
+                                Background="{DynamicResource BrushSurfaceSunken}"
+                                BorderBrush="{DynamicResource BrushBorder}" BorderThickness="1">
+                          <StackPanel Spacing="4">
+                            <TextBlock Text="合奏三步上手" FontWeight="SemiBold"
+                                       FontSize="{DynamicResource FontSmall}"/>
+                            <TextBlock TextWrapping="Wrap" LineHeight="20"
+                                       FontSize="{DynamicResource FontSmall}"
+                                       Foreground="{DynamicResource BrushTextSecondary}"
+                                       Text="1. 双方先在主界面导入同一首 MIDI&#x0a;2. 房主建房后点「复制邀请串」发给好友&#x0a;3. 各自勾好声部点「我就绪了」，房主点开演"/>
+                          </StackPanel>
+                        </Border>
+                      </StackPanel>
+                    </DockPanel>
+                  </DockPanel>
+                </Border>
+
+              </Grid>
+
+              <TextBlock x:Name="TxtSyncJoinHint" Text="" TextWrapping="Wrap"
+                         FontSize="{DynamicResource FontSmall}"
+                         Foreground="{DynamicResource BrushDangerText}"/>
+            </StackPanel>
+          </ScrollViewer>
+        </DockPanel>
+
+        <!-- 1B. 房间内演奏控制 -->
+        <DockPanel x:Name="SyncRoomPanel" IsVisible="False" Margin="16,14,16,14">
+
+          <!-- 顶部房间条 -->
+          <Border DockPanel.Dock="Top" Margin="0,0,0,12" Padding="14,10" CornerRadius="10"
+                  Background="{DynamicResource BrushSurface}"
+                  BorderBrush="{DynamicResource BrushBorder}" BorderThickness="1">
+            <Grid ColumnDefinitions="*,Auto">
+              <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                <Border Padding="10,4" CornerRadius="6"
+                        Background="{DynamicResource BrushSurfaceSunken}"
+                        BorderBrush="{DynamicResource BrushBorder}" BorderThickness="1">
+                  <TextBlock x:Name="TxtSyncRoomBadge" Text="房间：—"
+                             FontWeight="SemiBold" FontSize="{DynamicResource FontBody}"/>
+                </Border>
+
+                <Border Classes="pill">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <Border x:Name="DotSyncConn" Width="8" Height="8" CornerRadius="4"
+                            VerticalAlignment="Center" Background="{DynamicResource BrushAccent}"/>
+                    <TextBlock x:Name="TxtSyncConnPill" Text="已连接 · 长轮询"
+                               FontSize="{DynamicResource FontSmall}"
+                               Foreground="{DynamicResource BrushTextSecondary}"/>
+                  </StackPanel>
+                </Border>
+
+                <Button x:Name="BtnSyncCopyInvite" Content="复制邀请串"
+                        Background="{DynamicResource BrushAccentSoft}"
+                        Foreground="{DynamicResource BrushAccent}"
+                        BorderBrush="{DynamicResource BrushAccent}" BorderThickness="1"
+                        CornerRadius="6" Padding="12,5" FontSize="{DynamicResource FontSmall}"
+                        FontWeight="SemiBold" Click="SyncCopyInvite_Click"/>
+                <TextBlock x:Name="TxtSyncCopied" Text="" VerticalAlignment="Center"
+                           FontSize="{DynamicResource FontCaption}"
+                           Foreground="{DynamicResource BrushAccent}"/>
+              </StackPanel>
+
+              <Button Grid.Column="1" x:Name="BtnSyncLeave" Content="退出房间"
+                      Background="{DynamicResource BrushDangerSoft}"
+                      Foreground="{DynamicResource BrushDangerText}"
+                      BorderBrush="{DynamicResource BrushDangerBorder}" BorderThickness="1"
+                      CornerRadius="6" Padding="12,5" FontSize="{DynamicResource FontSmall}"
+                      Click="SyncLeave_Click"/>
+            </Grid>
+          </Border>
+
+          <!-- 底部操作栏 -->
+          <Border DockPanel.Dock="Bottom" Margin="0,12,0,0" Padding="16,12" CornerRadius="10"
+                  Background="{DynamicResource BrushSurface}"
+                  BorderBrush="{DynamicResource BrushBorder}" BorderThickness="1">
+            <StackPanel Spacing="8">
+              <Grid ColumnDefinitions="*,Auto">
+                <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                  <CheckBox x:Name="ChkSyncReady" Content="我就绪了"
+                            FontSize="{DynamicResource FontBody}" FontWeight="SemiBold"
+                            Click="SyncReady_Click"/>
+                  <TextBlock x:Name="TxtSyncSpeed" Text="等待开演 · 速度 100%"
+                             VerticalAlignment="Center"
+                             FontSize="{DynamicResource FontSmall}"
+                             Foreground="{DynamicResource BrushTextSecondary}"/>
+                </StackPanel>
+
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                  <TextBlock x:Name="TxtSyncMemberControl" Text="由房主控制开演与暂停"
+                             IsVisible="False" VerticalAlignment="Center"
+                             FontSize="{DynamicResource FontSmall}"
+                             Foreground="{DynamicResource BrushTextMuted}"/>
+                  <Button x:Name="BtnSyncPrimary" Content="▶ 开演" Classes="accent"
+                          Padding="18,8" FontSize="{DynamicResource FontBody}" FontWeight="SemiBold"
+                          Click="SyncPrimary_Click"/>
+                  <Button x:Name="BtnSyncSeek" Content="跳转" Classes="secondary"
+                          Padding="12,8" FontSize="{DynamicResource FontSmall}"
+                          Click="SyncSeek_Click"/>
+                  <Button x:Name="BtnSyncStop" Content="⏹ 停止" Classes="secondary"
+                          Padding="12,8" FontSize="{DynamicResource FontSmall}"
+                          Click="SyncStop_Click"/>
+                </StackPanel>
+              </Grid>
+
+              <TextBlock x:Name="TxtSyncHint" Text="全员就绪后点击开演，倒数结束前切到目标窗口"
+                         TextWrapping="Wrap" HorizontalAlignment="Right"
+                         FontSize="{DynamicResource FontSmall}"
+                         Foreground="{DynamicResource BrushTextSecondary}"/>
+            </StackPanel>
+          </Border>
+
+          <!-- 中间双列（左 60% 成员列表 / 右 40% 我的设置） -->
+          <Grid ColumnDefinitions="3*,2*" ColumnSpacing="12">
+
+            <!-- 左列：房间成员 -->
+            <Border Grid.Column="0" CornerRadius="10"
+                    Background="{DynamicResource BrushSurface}"
+                    BorderBrush="{DynamicResource BrushBorder}" BorderThickness="1">
+              <DockPanel>
+                <Border DockPanel.Dock="Top" Padding="14,10"
+                        BorderBrush="{DynamicResource BrushBorder}" BorderThickness="0,0,0,1">
+                  <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock Grid.Column="0" x:Name="TxtSyncMemberHeader" Text="房间成员 (0/32)"
+                               FontWeight="SemiBold" FontSize="{DynamicResource FontBody}"/>
+                    <TextBlock Grid.Column="1" x:Name="TxtSyncReadyCount" Text="0/0 已就绪"
+                               FontFamily="{DynamicResource FontMono}"
+                               FontSize="{DynamicResource FontCaption}"
+                               Foreground="{DynamicResource BrushTextMuted}" VerticalAlignment="Center"/>
+                  </Grid>
+                </Border>
+
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                  <ItemsControl x:Name="SyncPeerList" Margin="10,8">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="local:SyncPeerRow">
+                        <Border Padding="10,8" Margin="0,0,0,6" CornerRadius="8"
+                                Background="{DynamicResource BrushSurfaceSunken}"
+                                BorderBrush="{DynamicResource BrushBorder}" BorderThickness="1">
+                          <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+                            <Border Grid.Column="0" Width="28" Height="28" CornerRadius="14"
+                                    Background="{DynamicResource BrushAccentSoft}">
+                              <TextBlock Text="{Binding Initial}" HorizontalAlignment="Center"
+                                         VerticalAlignment="Center" FontWeight="SemiBold"
+                                         FontSize="{DynamicResource FontSmall}"
+                                         Foreground="{DynamicResource BrushAccent}"/>
+                            </Border>
+
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                              <TextBlock Text="{Binding Name}" FontWeight="SemiBold"
+                                         FontSize="{DynamicResource FontSmall}"
+                                         TextTrimming="CharacterEllipsis"/>
+                              <TextBlock Text="{Binding Voices}"
+                                         FontSize="{DynamicResource FontCaption}"
+                                         Foreground="{DynamicResource BrushTextSecondary}"
+                                         TextTrimming="CharacterEllipsis"/>
+                            </StackPanel>
+
+                            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                              <Border Padding="6,2" CornerRadius="4"
+                                      Background="{DynamicResource BrushSurface}"
+                                      BorderBrush="{DynamicResource BrushBorder}" BorderThickness="1">
+                                <TextBlock Text="{Binding Transpose}"
+                                           FontFamily="{DynamicResource FontMono}"
+                                           FontSize="{DynamicResource FontCaption}"
+                                           Foreground="{DynamicResource BrushTextSecondary}"/>
+                              </Border>
+                              <Border Padding="8,2" CornerRadius="4"
+                                      Background="{DynamicResource BrushSurface}"
+                                      BorderBrush="{DynamicResource BrushBorder}" BorderThickness="1">
+                                <TextBlock Text="{Binding ReadyText}"
+                                           FontSize="{DynamicResource FontCaption}"
+                                           FontWeight="SemiBold"/>
+                              </Border>
+                            </StackPanel>
+                          </Grid>
+                        </Border>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </ScrollViewer>
+              </DockPanel>
+            </Border>
+
+            <!-- 右列：我的设置 -->
+            <Border Grid.Column="1" CornerRadius="10"
+                    Background="{DynamicResource BrushSurface}"
+                    BorderBrush="{DynamicResource BrushBorder}" BorderThickness="1">
+              <DockPanel>
+                <Border DockPanel.Dock="Top" Padding="14,10"
+                        BorderBrush="{DynamicResource BrushBorder}" BorderThickness="0,0,0,1">
+                  <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock Grid.Column="0" Text="我的设置" FontWeight="SemiBold"
+                               FontSize="{DynamicResource FontBody}"/>
+                    <TextBlock Grid.Column="1" Text="本地实时生效"
+                               FontSize="{DynamicResource FontCaption}"
+                               Foreground="{DynamicResource BrushTextMuted}" VerticalAlignment="Center"/>
+                  </Grid>
+                </Border>
+
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                  <StackPanel Margin="14,12" Spacing="12">
+
+                    <StackPanel Spacing="3">
+                      <TextBlock Text="当前曲目与指纹" FontSize="{DynamicResource FontCaption}"
+                                 Foreground="{DynamicResource BrushTextMuted}"/>
+                      <TextBlock x:Name="TxtSyncTrack" Text="本机尚未载入 MIDI"
+                                 TextWrapping="Wrap" FontSize="{DynamicResource FontSmall}"/>
+                    </StackPanel>
+
+                    <Border Height="1" Background="{DynamicResource BrushBorder}"/>
+
+                    <StackPanel Spacing="6">
+                      <TextBlock Text="勾选我要弹的声部" FontSize="{DynamicResource FontCaption}"
+                                 Foreground="{DynamicResource BrushTextMuted}"/>
+                      <ItemsControl x:Name="SyncVoiceList">
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate x:DataType="local:SyncVoiceRow">
+                            <CheckBox Content="{Binding Label}" IsChecked="{Binding IsMine, Mode=TwoWay}"
+                                      Margin="0,0,0,4" FontSize="{DynamicResource FontSmall}"
+                                      ToolTip.Tip="{Binding Tip}"
+                                      Click="SyncVoiceToggle_Click"/>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                    </StackPanel>
+
+                    <Border Height="1" Background="{DynamicResource BrushBorder}"/>
+
+                    <StackPanel Spacing="6">
+                      <Grid ColumnDefinitions="*,Auto">
+                        <TextBlock Grid.Column="0" Text="个人移调" FontSize="{DynamicResource FontSmall}"/>
+                        <TextBlock Grid.Column="1" x:Name="TxtSyncTranspose" Text="0"
+                                   FontFamily="{DynamicResource FontMono}" FontSize="{DynamicResource FontSmall}"/>
+                      </Grid>
+                      <Slider x:Name="SliderSyncTranspose" Minimum="-24" Maximum="24" Value="0"
+                              TickFrequency="1" IsSnapToTickEnabled="True"
+                              ValueChanged="SyncTranspose_Changed"/>
+                      <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button x:Name="BtnSyncUnifyTranspose" Content="统一全场移调" Classes="secondary"
+                                FontSize="{DynamicResource FontCaption}" Padding="10,4"
+                                Click="SyncUnifyTranspose_Click"/>
+                        <Button x:Name="BtnSyncClearTranspose" Content="取消统一" Classes="secondary"
+                                FontSize="{DynamicResource FontCaption}" Padding="10,4"
+                                Click="SyncClearTranspose_Click"/>
+                      </StackPanel>
+                    </StackPanel>
+
+                    <Border Height="1" Background="{DynamicResource BrushBorder}"/>
+
+                    <Grid ColumnDefinitions="*,Auto">
+                      <TextBlock Grid.Column="0" Text="开演倒数" VerticalAlignment="Center"
+                                 FontSize="{DynamicResource FontSmall}"/>
+                      <ComboBox Grid.Column="1" x:Name="CmbSyncCountdown" Width="92"
+                                SelectedIndex="1" SelectionChanged="SyncCountdown_Changed">
+                        <ComboBoxItem Content="2 秒"/>
+                        <ComboBoxItem Content="3 秒"/>
+                        <ComboBoxItem Content="5 秒"/>
+                        <ComboBoxItem Content="10 秒"/>
+                        <ComboBoxItem Content="15 秒"/>
+                      </ComboBox>
+                    </Grid>
+
+                  </StackPanel>
+                </ScrollViewer>
+              </DockPanel>
+            </Border>
+
+          </Grid>
+        </DockPanel>
+
+      </Grid>
+
+      <!-- 模式二：定时同奏（离线备选） -->
+      <ScrollViewer x:Name="ScheduleModePanel" IsVisible="False"
+                    VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Margin="20,16" Spacing="12">
+          <Border CornerRadius="10" Padding="16,14"
+                  Background="{DynamicResource BrushSurface}"
+                  BorderBrush="{DynamicResource BrushBorder}" BorderThickness="1">
+            <StackPanel Spacing="10">
+              <StackPanel Spacing="4">
+                <TextBlock Text="定时同奏（不用开房）" FontSize="{DynamicResource FontBody}" FontWeight="SemiBold"/>
+                <TextBlock TextWrapping="Wrap" FontSize="{DynamicResource FontSmall}"
+                           Foreground="{DynamicResource BrushTextSecondary}"
+                           Text="无需中转站。选定未来开演时间生成 mkps:// 同演串发给朋友，各自向网络时钟校时后到点同时开弹。"/>
+              </StackPanel>
+
+              <Grid ColumnDefinitions="*,*" ColumnSpacing="14">
+                <Border Grid.Column="0" Padding="12" CornerRadius="8"
+                        Background="{DynamicResource BrushSurfaceSunken}"
+                        BorderBrush="{DynamicResource BrushBorder}" BorderThickness="1">
+                  <StackPanel Spacing="8">
+                    <TextBlock Text="发起定时同奏" FontWeight="SemiBold" FontSize="{DynamicResource FontSmall}"/>
+                    <DatePicker x:Name="DtpSchedDate"/>
+                    <TimePicker x:Name="TpSchedTime" ClockIdentifier="24HourClock"/>
+                    <Button x:Name="BtnSchedGenerate" Content="生成同演串并待命" Classes="accent"
+                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                            Padding="10,7" Click="SchedGenerate_Click"/>
+                  </StackPanel>
+                </Border>
+
+                <Border Grid.Column="1" Padding="12" CornerRadius="8"
+                        Background="{DynamicResource BrushSurfaceSunken}"
+                        BorderBrush="{DynamicResource BrushBorder}" BorderThickness="1">
+                  <StackPanel Spacing="8">
+                    <TextBlock Text="加入别人的定时同奏" FontWeight="SemiBold" FontSize="{DynamicResource FontSmall}"/>
+                    <TextBox x:Name="TxtSchedInvite" Watermark="粘贴 mkps:// 同演串"
+                             FontFamily="{DynamicResource FontMono}" FontSize="{DynamicResource FontSmall}"
+                             Height="64" TextWrapping="Wrap"/>
+                    <Button x:Name="BtnSchedJoin" Content="加入并待命" Classes="secondary"
+                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                            Padding="10,7" Click="SchedJoin_Click"/>
+                  </StackPanel>
+                </Border>
+              </Grid>
+
+              <Border x:Name="SchedArmedPanel" IsVisible="False" Padding="12" CornerRadius="8"
+                      Background="{DynamicResource BrushSurfaceSunken}"
+                      BorderBrush="{DynamicResource BrushBorder}" BorderThickness="1">
+                <StackPanel Spacing="8">
+                  <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                    <TextBox Grid.Column="0" x:Name="TxtSchedPlan" IsReadOnly="True"
+                             FontFamily="{DynamicResource FontMono}" FontSize="{DynamicResource FontCaption}"/>
+                    <Button Grid.Column="1" x:Name="BtnSchedCopy" Content="复制" Classes="secondary"
+                            Padding="10,4" Click="SchedCopy_Click"/>
+                    <Button Grid.Column="2" x:Name="BtnSchedCancel" Content="取消定时同演" Classes="secondary"
+                            Padding="10,4" Click="SchedCancel_Click"/>
+                  </Grid>
+                  <TextBlock x:Name="TxtSchedStatus" TextWrapping="Wrap" FontSize="{DynamicResource FontSmall}" FontWeight="SemiBold"/>
+                  <TextBlock x:Name="TxtSchedCalib" TextWrapping="Wrap" FontSize="{DynamicResource FontCaption}"
+                             Foreground="{DynamicResource BrushTextSecondary}"/>
+                  <TextBlock x:Name="TxtSchedWarn" TextWrapping="Wrap" FontSize="{DynamicResource FontSmall}"
+                             Foreground="{DynamicResource BrushWarn}"/>
+
+                  <StackPanel Spacing="4">
+                    <TextBlock Text="勾选我要弹的声部" FontSize="{DynamicResource FontCaption}"
+                               Foreground="{DynamicResource BrushTextMuted}"/>
+                    <ItemsControl x:Name="SchedVoiceList">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="local:SyncVoiceRow">
+                          <CheckBox Content="{Binding Label}" IsChecked="{Binding IsMine, Mode=TwoWay}"
+                                    Margin="0,0,0,4" FontSize="{DynamicResource FontSmall}"
+                                    ToolTip.Tip="{Binding Tip}"
+                                    Click="SchedVoiceToggle_Click"/>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </StackPanel>
+
+                  <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+                    <TextBlock Grid.Column="0" Text="移调" VerticalAlignment="Center" FontSize="{DynamicResource FontSmall}"/>
+                    <Slider Grid.Column="1" x:Name="SliderSchedTranspose" Minimum="-24" Maximum="24" Value="0"
+                            TickFrequency="1" IsSnapToTickEnabled="True" ValueChanged="SchedTranspose_Changed"/>
+                    <TextBlock Grid.Column="2" x:Name="TxtSchedTranspose" Text="0" Width="36"
+                               FontFamily="{DynamicResource FontMono}" VerticalAlignment="Center"/>
+                  </Grid>
+                </StackPanel>
+              </Border>
+
+              <TextBlock x:Name="TxtSchedHint" Text="" TextWrapping="Wrap"
+                         FontSize="{DynamicResource FontSmall}"
+                         Foreground="{DynamicResource BrushTextSecondary}"/>
+            </StackPanel>
+          </Border>
+        </StackPanel>
+      </ScrollViewer>
+
+    </Grid>
+  </DockPanel>
+</Window>

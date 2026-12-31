@@ -14,7 +14,6 @@ public partial class SettingsWindow : Window
         _advancedBody = body;
         _mainWindow = owner;
         AdvancedHost.Content = body;
-        InitScheduleUi();
     }
 
     private void FillSponsorPage()
@@ -59,10 +58,6 @@ public partial class SettingsWindow : Window
             case 2:   
                 MinWidth = 560; MinHeight = 380;
                 Width = 660; Height = 440;
-                break;
-            case 3:   
-                MinWidth = 700; MinHeight = 600;
-                Width = 820; Height = 820;
                 break;
             default:  
                 MinWidth = 560; MinHeight = 760;

@@ -241,11 +241,16 @@ internal static partial class GameSelfTest
         Check("远程同演：中转站地址前后空白不影响",
             SyncRoomInfo.NormalizeHost("  x.workers.dev  ") == "x.workers.dev");
 
-        var room = new SyncRoomInfo { Host = "x.workers.dev", RoomName = "秘密房间", Password = "pw" };
-        Check("远程同演：连接地址带房间键",
-            room.WebSocketUrl == $"wss://x.workers.dev/room?k={room.RoomKey}", room.WebSocketUrl);
+        var room = new SyncRoomInfo { Host = "midikeyplayer.h.siyiyun.cn", RoomName = "秘密房间", Password = "pw" };
+        Check("远程同演：正式中转站强制走 HTTPS",
+            room.ApiBaseUrl == "https://midikeyplayer.h.siyiyun.cn/api.php", room.ApiBaseUrl);
+        Check("远程同演：本机回环地址允许走 HTTP",
+            new SyncRoomInfo { Host = "127.0.0.1:8787" }.ApiBaseUrl == "http://127.0.0.1:8787/api.php");
+        Check("远程同演：密码校验值是 64 位小写十六进制且不含明文",
+            room.PasswordVerifier.Length == 64 && IsLowerHex(room.PasswordVerifier)
+            && !room.PasswordVerifier.Contains("pw", StringComparison.Ordinal));
         Check("远程同演：连接地址里不含明文房间名",
-            !room.WebSocketUrl.Contains("秘密", StringComparison.Ordinal));
+            !room.ApiBaseUrl.Contains("秘密", StringComparison.Ordinal));
 
         string id1 = SyncRoomInfo.NewPeerId();
         string id2 = SyncRoomInfo.NewPeerId();

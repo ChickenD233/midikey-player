@@ -1,4 +1,6 @@
-using System.Net.WebSockets;
+using System.Net;
+using System.Net.Http;
+using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 
@@ -8,6 +10,8 @@ internal sealed class SyncRelay : IDisposable
 {
     public event Action<SyncConnState>? ConnectionChanged;
 
+    public event Action<SyncRelayMode>? ModeChanged;
+
     public event Action<SyncMessage>? MessageReceived;
 
     public event Action<string>? Log;
@@ -15,21 +19,26 @@ internal sealed class SyncRelay : IDisposable
     public event Action<string>? Faulted;
 
     private const int MaxReconnect = 10;
+    private const int LongPollWaitSec = 12;
+    private const int ShortPollIntervalMs = 1000;
 
     private readonly SyncRoomInfo _room;
     private readonly string _peerId;
     private readonly string _name;
-    private readonly string _voice;
-    private readonly int _xpose;
+    private string _voice;
+    private int _xpose;
 
+    private readonly HttpClient _http;
     private readonly object _gate = new();
-    private ClientWebSocket? _ws;
     private CancellationTokenSource? _cts;
     private SyncConnState _conn = SyncConnState.Offline;
+    private SyncRelayMode _mode = SyncRelayMode.LongPoll;
     private int _reconnectCount;
     private int _generation;
+    private int _longPollFailures;
 
-    private SyncMessage? _pendingJoin;
+    private string _token = "";
+    private int _seq;
 
     internal SyncRelay(SyncRoomInfo room, string peerId, string name, string voice, int xpose)
     {
@@ -38,39 +47,67 @@ internal sealed class SyncRelay : IDisposable
         _name = name;
         _voice = voice;
         _xpose = xpose;
+        _http = new HttpClient
+        {
+            Timeout = TimeSpan.FromSeconds(25),
+        };
+        _http.DefaultRequestHeaders.UserAgent.ParseAdd("MidiKeyPlayer-Sync/1.0");
     }
 
     internal SyncConnState Connection => _conn;
+    internal SyncRelayMode Mode => _mode;
     internal bool IsOnline => _conn == SyncConnState.Online;
 
     public void Connect(string voice, int xpose)
     {
-        _pendingJoin = new SyncMessage
-        {
-            T = SyncKind.Join,
-            Id = _peerId,
-            Name = _name,
-            Pass = _room.Password,
-            Voice = voice,
-            Xpose = xpose,
-        };
+        _voice = voice;
+        _xpose = xpose;
         _reconnectCount = 0;
+        _longPollFailures = 0;
+        SetMode(SyncRelayMode.LongPoll);
         _ = ConnectLoopAsync();
     }
 
     internal void Send(SyncMessage msg)
     {
-        var ws = _ws;
-        if (ws == null || ws.State != WebSocketState.Open)
+        string token = _token;
+        if (_conn != SyncConnState.Online || token.Length == 0)
         {
             Log?.Invoke("远程同演：还没连上，这条操作没发出去。");
             return;
         }
+
+        if (msg.T == SyncKind.Voice && msg.Voice != null) _voice = msg.Voice;
+        if (msg.T == SyncKind.Xpose && msg.Xpose.HasValue) _xpose = msg.Xpose.Value;
+
+        msg.Id = _peerId;
+        msg.Token = token;
+        _ = SendAsync(msg, token, _cts?.Token ?? CancellationToken.None);
+    }
+
+    private async Task SendAsync(SyncMessage msg, string token, CancellationToken ct)
+    {
         try
         {
+            string url = $"{_room.ApiBaseUrl}?a=send&k={Uri.EscapeDataString(_room.RoomKey)}";
             byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(msg, SyncJsonContext.Default.SyncMessage);
-            _ = ws.SendAsync(new ArraySegment<byte>(bytes), WebSocketMessageType.Text, true,
-                _cts?.Token ?? CancellationToken.None);
+            using var req = new HttpRequestMessage(HttpMethod.Post, url)
+            {
+                Content = new ByteArrayContent(bytes),
+            };
+            req.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
+            req.Headers.TryAddWithoutValidation("X-Peer-Token", token);
+
+            using var resp = await _http.SendAsync(req, ct).ConfigureAwait(false);
+            if (!resp.IsSuccessStatusCode)
+            {
+                string body = await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+                string reason = TryExtractErrorReason(body) ?? $"HTTP {(int)resp.StatusCode}";
+                Log?.Invoke($"远程同演：发送失败（{reason}）。");
+            }
+        }
+        catch (OperationCanceledException)
+        {
         }
         catch (Exception ex)
         {
@@ -85,8 +122,8 @@ internal sealed class SyncRelay : IDisposable
             int generation = ++_generation;
             try
             {
-                await ConnectOnceAsync(generation).ConfigureAwait(false);
-                if (_conn == SyncConnState.Offline) return;   
+                bool fatalReject = await ConnectAndPollOnceAsync(generation).ConfigureAwait(false);
+                if (fatalReject || _conn == SyncConnState.Offline) return;
             }
             catch (OperationCanceledException)
             {
@@ -108,75 +145,177 @@ internal sealed class SyncRelay : IDisposable
             }
 
             SetConn(SyncConnState.Reconnecting);
-            int wait = Math.Min(30, 1 << Math.Min(_reconnectCount, 5));   
+            int wait = Math.Min(30, 1 << Math.Min(_reconnectCount, 5));
             Log?.Invoke($"远程同演：{wait} 秒后重连（第 {_reconnectCount} 次）。");
-            try { await Task.Delay(wait * 1000).ConfigureAwait(false); }
+            try { await Task.Delay(wait * 1000, _cts?.Token ?? CancellationToken.None).ConfigureAwait(false); }
             catch (OperationCanceledException) { return; }
         }
     }
 
-    private async Task ConnectOnceAsync(int generation)
+    private async Task<bool> ConnectAndPollOnceAsync(int generation)
     {
         SetConn(SyncConnState.Connecting);
-        var ws = new ClientWebSocket();
         var cts = new CancellationTokenSource();
         lock (_gate)
         {
-            _ws = ws;
+            _cts?.Dispose();
             _cts = cts;
         }
 
-        try
+        // 1. Join
+        string joinUrl = $"{_room.ApiBaseUrl}?a=join&k={Uri.EscapeDataString(_room.RoomKey)}";
+        var joinPayload = new SyncMessage
         {
-            await ws.ConnectAsync(new Uri(_room.WebSocketUrl), cts.Token).ConfigureAwait(false);
+            T = SyncKind.Join,
+            Id = _peerId,
+            Name = _name,
+            Verifier = _room.PasswordVerifier,
+            Voice = _voice,
+            Xpose = _xpose,
+        };
+
+        byte[] joinBytes = JsonSerializer.SerializeToUtf8Bytes(joinPayload, SyncJsonContext.Default.SyncMessage);
+        using (var req = new HttpRequestMessage(HttpMethod.Post, joinUrl)
+        {
+            Content = new ByteArrayContent(joinBytes),
+        })
+        {
+            req.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
+            using var resp = await _http.SendAsync(req, cts.Token).ConfigureAwait(false);
+            string body = await resp.Content.ReadAsStringAsync(cts.Token).ConfigureAwait(false);
+
+            if (!resp.IsSuccessStatusCode)
+            {
+                string reason = TryExtractErrorReason(body) ?? $"HTTP {(int)resp.StatusCode}";
+                if (resp.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.BadRequest)
+                {
+                    SetConn(SyncConnState.Offline);
+                    Log?.Invoke($"远程同演：房间拒绝了这次连接（{reason}）。");
+                    Faulted?.Invoke($"远程同演：{reason}。");
+                    return true;
+                }
+                throw new HttpRequestException($"中转站返回 {(int)resp.StatusCode}：{reason}");
+            }
+
+            var welcome = JsonSerializer.Deserialize(body, SyncJsonContext.Default.SyncMessage);
+            if (welcome == null || welcome.T == SyncKind.Error || string.IsNullOrEmpty(welcome.Token))
+            {
+                string reason = welcome?.Reason ?? "中转站返回格式异常";
+                SetConn(SyncConnState.Offline);
+                Faulted?.Invoke($"远程同演：{reason}。");
+                return true;
+            }
+
+            _token = welcome.Token;
+            _seq = welcome.Seq ?? 0;
+            SetConn(SyncConnState.Online);
+            _reconnectCount = 0;
+            Log?.Invoke($"远程同演：已连上中转站 {_room.Host}，房间「{_room.RoomName}」。");
+
+            OnMessage(new SyncMessage { T = SyncKind.Welcome, V = welcome.V, Id = _peerId });
+            if (welcome.Peers != null)
+            {
+                OnMessage(new SyncMessage { T = SyncKind.Roster, Peers = welcome.Peers });
+            }
         }
-        catch (Exception ex)
+
+        // 2. Poll loop (Long Polling with automatic fallback to 1s Short Polling)
+        while (!cts.IsCancellationRequested && _conn == SyncConnState.Online)
         {
-            Log?.Invoke($"远程同演：连不上中转站 {_room.Host}。{ex.Message}");
-            throw;
-        }
+            int waitSec = _mode == SyncRelayMode.LongPoll ? LongPollWaitSec : 0;
+            string pollUrl = $"{_room.ApiBaseUrl}?a=poll&k={Uri.EscapeDataString(_room.RoomKey)}&pid={Uri.EscapeDataString(_peerId)}&since={_seq}&wait={waitSec}";
 
-        SetConn(SyncConnState.Online);
-        _reconnectCount = 0;
-        Log?.Invoke($"远程同演：已连上中转站 {_room.Host}，房间「{_room.RoomName}」。");
-
-        if (_pendingJoin != null) Send(_pendingJoin);
-
-        var chunk = new byte[8192];
-        var buffer = new List<byte>();
-
-        while (!cts.IsCancellationRequested && ws.State == WebSocketState.Open)
-        {
-            WebSocketReceiveResult result;
             try
             {
-                result = await ws.ReceiveAsync(new ArraySegment<byte>(chunk), cts.Token).ConfigureAwait(false);
+                using var req = new HttpRequestMessage(HttpMethod.Get, pollUrl);
+                req.Headers.TryAddWithoutValidation("X-Peer-Token", _token);
+
+                using var resp = await _http.SendAsync(req, cts.Token).ConfigureAwait(false);
+                if (resp.StatusCode == HttpStatusCode.Unauthorized || resp.StatusCode == HttpStatusCode.NotFound)
+                {
+                    Log?.Invoke("远程同演：会话已过期，准备重新加入房间。");
+                    break;
+                }
+
+                if (_mode == SyncRelayMode.LongPoll &&
+                    resp.StatusCode is HttpStatusCode.GatewayTimeout or HttpStatusCode.BadGateway or HttpStatusCode.TooManyRequests)
+                {
+                    NoteLongPollFailure($"HTTP {(int)resp.StatusCode}");
+                    await Task.Delay(ShortPollIntervalMs, cts.Token).ConfigureAwait(false);
+                    continue;
+                }
+
+                if (!resp.IsSuccessStatusCode)
+                {
+                    throw new HttpRequestException($"轮询返回 HTTP {(int)resp.StatusCode}");
+                }
+
+                string body = await resp.Content.ReadAsStringAsync(cts.Token).ConfigureAwait(false);
+                var batch = JsonSerializer.Deserialize(body, SyncJsonContext.Default.SyncPollResponse);
+                if (batch != null)
+                {
+                    if (batch.T == SyncKind.Error)
+                    {
+                        Log?.Invoke($"远程同演：轮询报错（{batch.Reason}）。");
+                        break;
+                    }
+                    if (batch.Seq > _seq) _seq = batch.Seq;
+                    if (batch.Events != null)
+                    {
+                        foreach (var ev in batch.Events) OnMessage(ev);
+                    }
+                }
+
+                if (_mode == SyncRelayMode.LongPoll)
+                {
+                    _longPollFailures = 0;
+                }
+                else
+                {
+                    await Task.Delay(ShortPollIntervalMs, cts.Token).ConfigureAwait(false);
+                }
             }
-            catch (OperationCanceledException) { break; }
-            catch (WebSocketException) { break; }
-
-            if (result.MessageType == WebSocketMessageType.Close) break;
-            if (result.Count > 0) buffer.AddRange(new ArraySegment<byte>(chunk, 0, result.Count));
-
-            if (!result.EndOfMessage) continue;
-
-            if (buffer.Count > 0)
+            catch (TaskCanceledException) when (!cts.IsCancellationRequested)
             {
-                try
+                if (_mode == SyncRelayMode.LongPoll)
                 {
-                    var msg = JsonSerializer.Deserialize(
-                        new ReadOnlySpan<byte>(buffer.ToArray()), SyncJsonContext.Default.SyncMessage);
-                    if (msg != null) OnMessage(msg);
+                    NoteLongPollFailure("请求超时");
+                    await Task.Delay(ShortPollIntervalMs, cts.Token).ConfigureAwait(false);
                 }
-                catch (JsonException ex)
+                else
                 {
-                    Log?.Invoke($"远程同演：收到读不懂的消息，已忽略。{ex.Message}");
+                    throw;
                 }
-                buffer.Clear();
             }
         }
 
-        if (generation == _generation) SetConn(SyncConnState.Reconnecting);
+        if (generation == _generation && _conn != SyncConnState.Offline)
+            SetConn(SyncConnState.Reconnecting);
+        return false;
+    }
+
+    private void NoteLongPollFailure(string detail)
+    {
+        _longPollFailures++;
+        if (_longPollFailures >= 2 && _mode == SyncRelayMode.LongPoll)
+        {
+            SetMode(SyncRelayMode.ShortPoll);
+            Log?.Invoke($"远程同演：长轮询受限（{detail}），已自动降级为 1 秒短轮询。");
+        }
+    }
+
+    private static string? TryExtractErrorReason(string body)
+    {
+        if (string.IsNullOrWhiteSpace(body)) return null;
+        try
+        {
+            var err = JsonSerializer.Deserialize(body, SyncJsonContext.Default.SyncMessage);
+            if (!string.IsNullOrWhiteSpace(err?.Reason)) return err.Reason;
+        }
+        catch
+        {
+        }
+        return null;
     }
 
     private void OnMessage(SyncMessage msg)
@@ -192,22 +331,32 @@ internal sealed class SyncRelay : IDisposable
 
     public void Disconnect()
     {
+        string token = _token;
+        bool wasOnline = _conn == SyncConnState.Online;
         SetConn(SyncConnState.Offline);
-        try { _cts?.Cancel(); } catch { }
-        try
+        _token = "";
+
+        if (wasOnline && token.Length > 0)
         {
-            var ws = _ws;
-            if (ws is { State: WebSocketState.Open })
-                _ = ws.CloseAsync(WebSocketCloseStatus.NormalClosure, "bye", CancellationToken.None);
+            var leaveMsg = new SyncMessage { T = SyncKind.Leave, Id = _peerId, Token = token };
+            _ = Task.Run(async () =>
+            {
+                using var shortCts = new CancellationTokenSource(1500);
+                await SendAsync(leaveMsg, token, shortCts.Token).ConfigureAwait(false);
+            });
         }
-        catch { }
-        lock (_gate) { _ws = null; _cts = null; }
+
+        lock (_gate)
+        {
+            try { _cts?.Cancel(); } catch { }
+            _cts = null;
+        }
     }
 
     public void Dispose()
     {
         Disconnect();
-        try { _ws?.Dispose(); } catch { }
+        try { _http.Dispose(); } catch { }
     }
 
     private void SetConn(SyncConnState state)
@@ -215,6 +364,13 @@ internal sealed class SyncRelay : IDisposable
         if (_conn == state) return;
         _conn = state;
         ConnectionChanged?.Invoke(state);
+    }
+
+    private void SetMode(SyncRelayMode mode)
+    {
+        if (_mode == mode) return;
+        _mode = mode;
+        ModeChanged?.Invoke(mode);
     }
 }
 
@@ -224,4 +380,10 @@ internal enum SyncConnState
     Connecting = 1,
     Online = 2,
     Reconnecting = 3,
+}
+
+internal enum SyncRelayMode
+{
+    LongPoll = 0,
+    ShortPoll = 1,
 }

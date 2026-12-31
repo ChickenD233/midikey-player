@@ -648,19 +648,16 @@ public partial class MainWindow
     private static void CaptureSync(MainWindow owner, string path)
     {
         Log("CaptureSync 开始，目标 " + path);
-        owner.OpenSettingsForDev();
-        var win = owner.SettingsWindowForDev;
+        var win = owner.OpenEnsembleForDev();
         if (win == null)
         {
-            Console.Error.WriteLine("设置窗口没打开");
+            Console.Error.WriteLine("多人合奏窗口没打开");
             owner.DevCleanUpForExit();
             Environment.Exit(1);
         }
-        Log("设置窗口已打开，准备切到实验功能页");
-        win.SelectPageForDev(3);
         string syncState = Environment.GetEnvironmentVariable("MIDIKEY_UI_SNAPSHOT_SYNC_STATE") ?? "idle";
         win.FillSyncPageForDev(syncState);
-        Log($"设置窗口已打开，当前页 = 实验功能（假房间状态 = {syncState}）");
+        Log($"多人合奏窗口已打开（假房间状态 = {syncState}）");
 
         var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(700) };
         timer.Tick += (_, _) =>

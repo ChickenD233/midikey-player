@@ -529,6 +529,9 @@
                 <TextBlock x:Name="TxtKeymapName" FontSize="{DynamicResource FontCaption}"
                            Foreground="{DynamicResource BrushTextSecondary}" MaxWidth="220" VerticalAlignment="Center"
                            TextTrimming="CharacterEllipsis" ToolTip.Tip="当前键位方案"/>
+                <Button x:Name="BtnEnsemble" Content="多人合奏" FontSize="{DynamicResource FontSmall}"
+                        Padding="12,4" Classes="secondary" VerticalAlignment="Center" Click="Ensemble_Click"
+                        ToolTip.Tip="打开多人合奏窗口（在线房间 / 定时同奏）"/>
                 <Button x:Name="BtnSettings" Content="设置…" FontSize="{DynamicResource FontSmall}"
                         Padding="12,4" Classes="secondary" VerticalAlignment="Center" Click="Settings_Click"
                         ToolTip.Tip="打开设置"/>

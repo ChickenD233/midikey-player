@@ -11,6 +11,31 @@ namespace MidiKeyPlayer;
 
 public partial class MainWindow
 {
+    private EnsembleWindow? _ensembleWindow;
+
+    internal EnsembleWindow? EnsembleWindowForDev => _ensembleWindow;
+
+    private void Ensemble_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+        => OpenEnsembleWindow();
+
+    internal EnsembleWindow OpenEnsembleForDev() => OpenEnsembleWindow();
+
+    private EnsembleWindow OpenEnsembleWindow()
+    {
+        if (_ensembleWindow != null)
+        {
+            _ensembleWindow.Activate();
+            return _ensembleWindow;
+        }
+        var win = new EnsembleWindow();
+        win.AttachOwner(this);
+        win.Closed += (_, _) => _ensembleWindow = null;
+        _ensembleWindow = win;
+        win.Show(this);
+        InsertLog("已打开多人合奏窗口（在线房间 / 定时同奏）。");
+        return win;
+    }
+
     private List<int>? _syncVoiceMask;
 
     private int? _syncTranspose;

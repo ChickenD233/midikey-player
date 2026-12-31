@@ -57,6 +57,7 @@ internal sealed class SyncSession : IDisposable
     internal SyncTransport Transport => _transport;
     internal double Speed => _speed;
     internal SyncConnState Connection => _relay?.Connection ?? SyncConnState.Offline;
+    internal SyncRelayMode RelayMode => _relay?.Mode ?? SyncRelayMode.LongPoll;
     internal string InviteText => _room.ToInvite();
 
     internal string SelfVoice => _selfVoice;
@@ -98,6 +99,7 @@ internal sealed class SyncSession : IDisposable
         var relay = new SyncRelay(_room, _peerId, _name, voice, _selfTranspose);
         _relay = relay;
         relay.ConnectionChanged += OnConnectionChanged;
+        relay.ModeChanged += _ => RoomChanged?.Invoke();
         relay.MessageReceived += OnMessage;
         relay.Log += m => Log?.Invoke(m);
         relay.Faulted += m => Faulted?.Invoke(m);
@@ -115,7 +117,6 @@ internal sealed class SyncSession : IDisposable
         _relay = null;
         if (relay != null)
         {
-            relay.Send(new SyncMessage { T = SyncKind.Leave });
             relay.Dispose();
         }
         _anchor = SyncAnchor.Idle;

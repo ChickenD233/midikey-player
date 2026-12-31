@@ -7,7 +7,7 @@ namespace MidiKeyPlayer.Engine;
 
 internal sealed class SyncRoomInfo
 {
-    internal const string DefaultRelayHost = "midikeyplayer-sync.dl18710255985.workers.dev";
+    internal const string DefaultRelayHost = "midikeyplayer.h.siyiyun.cn";
 
     internal const string Scheme = "mkp";
 
@@ -28,9 +28,22 @@ internal sealed class SyncRoomInfo
         || host.Equals("localhost", StringComparison.OrdinalIgnoreCase)
         || host.Equals("::1", StringComparison.Ordinal);
 
-    public string WebSocketUrl => $"{(Secure ? "wss" : "ws")}://{Host}/room?k={RoomKey}";
+    public string ApiBaseUrl => $"{(Secure ? "https" : "http")}://{Host}/api.php";
 
     public string RoomKey => DeriveRoomKey(RoomName);
+
+    public string PasswordVerifier => DerivePasswordVerifier(Password, RoomKey);
+
+    internal static string DerivePasswordVerifier(string password, string roomKey)
+    {
+        byte[] key = Rfc2898DeriveBytes.Pbkdf2(
+            Encoding.UTF8.GetBytes(password ?? ""),
+            Encoding.UTF8.GetBytes(roomKey),
+            KeyIterations,
+            HashAlgorithmName.SHA256,
+            32);
+        return Convert.ToHexString(key).ToLowerInvariant();
+    }
 
     internal static string DeriveRoomKey(string roomName)
     {
@@ -132,6 +145,12 @@ internal sealed class SyncMessage
 
     [JsonPropertyName("pass")] public string? Pass { get; set; }
 
+    [JsonPropertyName("verifier")] public string? Verifier { get; set; }
+
+    [JsonPropertyName("token")] public string? Token { get; set; }
+
+    [JsonPropertyName("seq")] public int? Seq { get; set; }
+
     [JsonPropertyName("voice")] public string? Voice { get; set; }
 
     [JsonPropertyName("xpose")] public int? Xpose { get; set; }
@@ -173,6 +192,14 @@ internal static class SyncKind
     internal const string Error = "error";
 }
 
+internal sealed class SyncPollResponse
+{
+    [JsonPropertyName("seq")] public int Seq { get; set; }
+    [JsonPropertyName("events")] public List<SyncMessage>? Events { get; set; }
+    [JsonPropertyName("t")] public string? T { get; set; }
+    [JsonPropertyName("reason")] public string? Reason { get; set; }
+}
+
 [JsonSourceGenerationOptions(
     DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
     WriteIndented = false,
@@ -180,6 +207,8 @@ internal static class SyncKind
 [JsonSerializable(typeof(SyncMessage))]
 [JsonSerializable(typeof(SyncPeerInfo))]
 [JsonSerializable(typeof(List<SyncPeerInfo>))]
+[JsonSerializable(typeof(List<SyncMessage>))]
+[JsonSerializable(typeof(SyncPollResponse))]
 internal sealed partial class SyncJsonContext : JsonSerializerContext
 {
 }
