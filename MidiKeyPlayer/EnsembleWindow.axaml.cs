@@ -654,7 +654,11 @@ public partial class EnsembleWindow : Window
         {
             _mainWindow?.InsertSyncLogForSettings(message);
             SaySync(message);
-            if (TxtSyncHint != null) TxtSyncHint.Text = message;
+            if (TxtSyncHint != null)
+            {
+                TxtSyncHint.Text = message;
+                TxtSyncHint.IsVisible = !string.IsNullOrEmpty(message);
+            }
             RefreshSyncUi();
         });
 
@@ -829,30 +833,22 @@ public partial class EnsembleWindow : Window
         }
         if (TxtSyncMemberControl != null) TxtSyncMemberControl.IsVisible = !s.IsHost;
         if (TxtSyncHint != null)
-            TxtSyncHint.Text = _lastOptimalHint.Length > 0 && s.Transport == SyncTransport.Idle
+        {
+            string hint = _lastOptimalHint.Length > 0 && s.Transport == SyncTransport.Idle
                 ? _lastOptimalHint
                 : SyncHintText(s);
+            TxtSyncHint.Text = hint;
+            TxtSyncHint.IsVisible = hint.Length > 0;
+        }
     }
 
     private static string SyncHintText(SyncUiState s)
     {
-        switch (s.Transport)
+        return s.Transport switch
         {
-            case SyncTransport.Playing when s.LeadIn:
-                return "倒数中，请切到目标窗口（试听测试无需切窗）。";
-            case SyncTransport.Playing:
-                return s.IsHost ? "演奏中，可随时点「暂停」或「停止」。" : "演奏中，由房主控制暂停与停止。";
-            case SyncTransport.Paused:
-                return s.IsHost ? "已暂停，点「▶ 继续」接着弹，或点「停止」。" : "已暂停，等房主继续。";
-            case SyncTransport.Stopped:
-                return s.IsHost ? "已停止，点「▶ 重新开始」再来一轮。" : "已停止，等房主重新开始。";
-        }
-
-        if (!s.HasTrack) return "第一步：点右侧「选择 MIDI…」选一首和朋友一样的曲子。";
-        if (!s.IsHost) return "选好声部后勾选「我准备好了」，等房主点开始或试听测试。";
-        if (s.Peers < 2) return "点上方「复制邀请码」发给朋友；也可以先点「试听测试」听一下效果。";
-        if (s.Ready < s.Peers) return $"还有 {s.Peers - s.Ready} 人未准备（{s.NotReadyNames}），准备好后点「开始合奏」。";
-        return "全员已准备！可先点「试听测试」确认同步，或直接点「开始合奏」。";
+            SyncTransport.Paused => s.IsHost ? "已暂停，点「▶ 继续」或「停止」。" : "已暂停，等房主继续。",
+            _ => "",
+        };
     }
 
     private void SaySync(string message)

@@ -57,12 +57,7 @@
             Background="{DynamicResource BrushSurface}"
             BorderBrush="{DynamicResource BrushBorder}" BorderThickness="0,0,0,1">
       <Grid ColumnDefinitions="*,Auto">
-        <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
-          <TextBlock Text="多人合奏" FontSize="17" FontWeight="SemiBold"/>
-          <TextBlock Text="和朋友导入同一首曲子，各自选乐器与声部，到点一起弹"
-                     FontSize="{DynamicResource FontSmall}"
-                     Foreground="{DynamicResource BrushTextSecondary}"/>
-        </StackPanel>
+        <TextBlock Grid.Column="0" Text="多人合奏" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center"/>
 
         <Border Grid.Column="1" VerticalAlignment="Center" Padding="3" CornerRadius="8"
                 Background="{DynamicResource BrushSurfaceSunken}"
@@ -286,7 +281,7 @@
                 </StackPanel>
               </Grid>
 
-              <TextBlock x:Name="TxtSyncHint" Text="选好曲子和声部，等朋友加入后点「开始合奏」"
+              <TextBlock x:Name="TxtSyncHint" Text="" IsVisible="False"
                          TextWrapping="Wrap"
                          FontSize="{DynamicResource FontSmall}"
                          Foreground="{DynamicResource BrushTextSecondary}"/>
