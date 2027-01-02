@@ -27,10 +27,14 @@ internal sealed class SyncSession : IDisposable
     private List<SyncPeerInfo> _peers = new();
 
     private string _selfVoice = "";
+    private string _selfKeymap = "";
+    private string _selfFp = "";
 
     private int _selfTranspose;
 
     private int? _unifiedTranspose;
+    private bool _hostTakeover;
+    private string _hostId = "";
 
     private SyncTransport _transport = SyncTransport.Idle;
 
@@ -62,6 +66,10 @@ internal sealed class SyncSession : IDisposable
     internal string InviteText => _room.ToInvite();
 
     internal string SelfVoice => _selfVoice;
+    internal string SelfKeymap => _selfKeymap;
+    internal string SelfFp => _selfFp;
+    internal bool HostTakeover => _hostTakeover;
+    internal string HostId => _hostId;
 
     internal int SelfTranspose => _unifiedTranspose ?? _selfTranspose;
 
@@ -70,7 +78,7 @@ internal sealed class SyncSession : IDisposable
     internal int CountdownSec
     {
         get => _countdownSec;
-        set => _countdownSec = Math.Clamp(value, 1, 30);
+        set => _countdownSec = Math.Clamp(value, 0, 30);
     }
 
     internal List<SyncPeerInfo> SnapshotPeers()
@@ -94,17 +102,20 @@ internal sealed class SyncSession : IDisposable
         }
     }
 
-    internal void Connect(string voice)
+    internal void Connect(string voice, string keymap, string fp, int transpose)
     {
         _selfVoice = voice;
-        var relay = new SyncRelay(_room, _peerId, _name, voice, _selfTranspose);
+        _selfKeymap = keymap;
+        _selfFp = fp;
+        _selfTranspose = Math.Clamp(transpose, -24, 24);
+        var relay = new SyncRelay(_room, _peerId, _name, voice, keymap, fp, _selfTranspose);
         _relay = relay;
         relay.ConnectionChanged += OnConnectionChanged;
         relay.ModeChanged += _ => RoomChanged?.Invoke();
         relay.MessageReceived += OnMessage;
         relay.Log += m => Log?.Invoke(m);
         relay.Faulted += m => Faulted?.Invoke(m);
-        relay.Connect(voice, _selfTranspose);
+        relay.Connect(voice, keymap, fp, _selfTranspose);
     }
 
     private void OnConnectionChanged(SyncConnState state)
@@ -141,14 +152,25 @@ internal sealed class SyncSession : IDisposable
                 {
                     lock (_peers) _peers = msg.Peers;
                 }
+                if (msg.Takeover.HasValue) _hostTakeover = msg.Takeover.Value;
+                if (!string.IsNullOrEmpty(msg.HostId)) _hostId = msg.HostId!;
+                if (msg.Xpose.HasValue) _unifiedTranspose = msg.Xpose.Value;
+                if (_hostTakeover && !_isHost)
+                {
+                    var me = SelfPeer();
+                    if (me != null)
+                    {
+                        _selfVoice = me.Voice;
+                        if (!string.IsNullOrEmpty(me.Keymap)) _selfKeymap = me.Keymap;
+                    }
+                }
                 RoomChanged?.Invoke();
                 break;
 
             case SyncKind.Xpose:
-                _unifiedTranspose = (msg.Xpose ?? 0) == 0 ? null : msg.Xpose;
-                Log?.Invoke(_unifiedTranspose == null
-                    ? "远程同演：房主取消了统一移调，各人回到自己的设置。"
-                    : $"远程同演：房主统一移调为 {_unifiedTranspose:+#;-#;0} 半音。");
+                _unifiedTranspose = msg.Xpose ?? 0;
+                _selfTranspose = _unifiedTranspose.Value;
+                Log?.Invoke($"远程同演：全场移调已同步为 {_unifiedTranspose:+#;-#;0} 半音。");
                 RoomChanged?.Invoke();
                 break;
 
@@ -197,8 +219,7 @@ internal sealed class SyncSession : IDisposable
         _transport = SyncTransport.Playing;
         RoomChanged?.Invoke();
 
-        if (delayMs <= 0) SeekRequested?.Invoke(position);
-        else if (msg.Preview == true) PreviewRequested?.Invoke(position);
+        if (msg.Preview == true) PreviewRequested?.Invoke(position);
         else StartRequested?.Invoke(position);
     }
 
@@ -226,11 +247,55 @@ internal sealed class SyncSession : IDisposable
         _relay?.Send(new SyncMessage { T = SyncKind.Voice, Voice = voice });
     }
 
+    internal void SetSelfKeymap(string keymap)
+    {
+        if (keymap == _selfKeymap) return;
+        _selfKeymap = keymap;
+        _relay?.Send(new SyncMessage { T = SyncKind.Keymap, Keymap = keymap });
+    }
+
+    internal void SetSelfFp(string fp)
+    {
+        if (fp == _selfFp) return;
+        _selfFp = fp;
+        _relay?.Send(new SyncMessage { T = SyncKind.Fp, Fp = fp });
+    }
+
+    internal void HostSetTakeover(bool on)
+    {
+        if (!_isHost) return;
+        _hostTakeover = on;
+        _relay?.Send(new SyncMessage { T = SyncKind.Takeover, On = on });
+        RoomChanged?.Invoke();
+    }
+
+    internal void HostAssignPeer(string targetId, string? voice, string? keymap)
+    {
+        if (!_isHost || string.IsNullOrEmpty(targetId)) return;
+        if (targetId == _peerId)
+        {
+            if (voice != null) _selfVoice = voice;
+            if (keymap != null) _selfKeymap = keymap;
+        }
+        _relay?.Send(new SyncMessage
+        {
+            T = SyncKind.Assign,
+            TargetId = targetId,
+            Voice = voice,
+            Keymap = keymap,
+        });
+    }
+
     internal void SetSelfTranspose(int semitones)
     {
         int t = Math.Clamp(semitones, -24, 24);
-        if (t == _selfTranspose) return;
+        if (t == _selfTranspose && _unifiedTranspose == t) return;
         _selfTranspose = t;
+        if (_isHost)
+        {
+            _unifiedTranspose = t;
+            _relay?.Send(new SyncMessage { T = SyncKind.Xpose, Xpose = t });
+        }
         RoomChanged?.Invoke();
     }
 

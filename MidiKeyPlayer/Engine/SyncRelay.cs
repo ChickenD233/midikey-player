@@ -26,6 +26,8 @@ internal sealed class SyncRelay : IDisposable
     private readonly string _peerId;
     private readonly string _name;
     private string _voice;
+    private string _keymap;
+    private string _fp;
     private int _xpose;
 
     private readonly HttpClient _http;
@@ -40,12 +42,14 @@ internal sealed class SyncRelay : IDisposable
     private string _token = "";
     private int _seq;
 
-    internal SyncRelay(SyncRoomInfo room, string peerId, string name, string voice, int xpose)
+    internal SyncRelay(SyncRoomInfo room, string peerId, string name, string voice, string keymap, string fp, int xpose)
     {
         _room = room;
         _peerId = peerId;
         _name = name;
         _voice = voice;
+        _keymap = keymap;
+        _fp = fp;
         _xpose = xpose;
         _http = new HttpClient
         {
@@ -58,9 +62,11 @@ internal sealed class SyncRelay : IDisposable
     internal SyncRelayMode Mode => _mode;
     internal bool IsOnline => _conn == SyncConnState.Online;
 
-    public void Connect(string voice, int xpose)
+    public void Connect(string voice, string keymap, string fp, int xpose)
     {
         _voice = voice;
+        _keymap = keymap;
+        _fp = fp;
         _xpose = xpose;
         _reconnectCount = 0;
         _longPollFailures = 0;
@@ -78,6 +84,8 @@ internal sealed class SyncRelay : IDisposable
         }
 
         if (msg.T == SyncKind.Voice && msg.Voice != null) _voice = msg.Voice;
+        if (msg.T == SyncKind.Keymap && msg.Keymap != null) _keymap = msg.Keymap;
+        if (msg.T == SyncKind.Fp && msg.Fp != null) _fp = msg.Fp;
         if (msg.T == SyncKind.Xpose && msg.Xpose.HasValue) _xpose = msg.Xpose.Value;
 
         msg.Id = _peerId;
@@ -171,6 +179,8 @@ internal sealed class SyncRelay : IDisposable
             Name = _name,
             Verifier = _room.PasswordVerifier,
             Voice = _voice,
+            Keymap = _keymap,
+            Fp = _fp,
             Xpose = _xpose,
         };
 
@@ -215,7 +225,14 @@ internal sealed class SyncRelay : IDisposable
             OnMessage(new SyncMessage { T = SyncKind.Welcome, V = welcome.V, Id = _peerId });
             if (welcome.Peers != null)
             {
-                OnMessage(new SyncMessage { T = SyncKind.Roster, Peers = welcome.Peers });
+                OnMessage(new SyncMessage
+                {
+                    T = SyncKind.Roster,
+                    Peers = welcome.Peers,
+                    Takeover = welcome.Takeover,
+                    HostId = welcome.HostId,
+                    Xpose = welcome.Xpose,
+                });
             }
         }
 
@@ -347,7 +364,6 @@ internal sealed class SyncRelay : IDisposable
     public void Disconnect(bool closeRoom = false)
     {
         string token = _token;
-        bool wasOnline = _conn == SyncConnState.Online;
         SetConn(SyncConnState.Offline);
         _token = "";
 
@@ -357,7 +373,7 @@ internal sealed class SyncRelay : IDisposable
             _cts = null;
         }
 
-        if (wasOnline && token.Length > 0)
+        if (token.Length > 0)
         {
             var leaveMsg = new SyncMessage
             {

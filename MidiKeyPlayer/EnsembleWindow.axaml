@@ -3,8 +3,8 @@
         xmlns:local="clr-namespace:MidiKeyPlayer"
         x:Class="MidiKeyPlayer.EnsembleWindow"
         Title="多人合奏"
-        Width="800" Height="640"
-        MinWidth="720" MinHeight="560"
+        Width="860" Height="680"
+        MinWidth="760" MinHeight="600"
         WindowStartupLocation="CenterOwner"
         Background="{DynamicResource BrushCanvas}"
         FontFamily="{DynamicResource FontUi}">
@@ -59,7 +59,7 @@
       <Grid ColumnDefinitions="*,Auto">
         <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
           <TextBlock Text="多人合奏" FontSize="17" FontWeight="SemiBold"/>
-          <TextBlock Text="和朋友导入同一首曲子，各自选声部，到点一起弹"
+          <TextBlock Text="和朋友导入同一首曲子，各自选乐器与声部，到点一起弹"
                      FontSize="{DynamicResource FontSmall}"
                      Foreground="{DynamicResource BrushTextSecondary}"/>
         </StackPanel>
@@ -83,7 +83,7 @@
       <!-- 模式一：在线房间 -->
       <Grid x:Name="OnlineModePanel">
 
-        <!-- 1A. 未进房大厅（极简双卡） -->
+        <!-- 1A. 未进房大厅 -->
         <DockPanel x:Name="SyncLobbyPanel" IsVisible="True">
 
           <!-- 底部极简服务器设置入口 -->
@@ -93,7 +93,7 @@
             <StackPanel Spacing="8">
               <Grid ColumnDefinitions="*,Auto">
                 <TextBlock Grid.Column="0" x:Name="TxtRelayPill"
-                           Text="服务器：midikeyplayer.h.siyiyun.cn"
+                           Text="服务器：默认"
                            FontSize="{DynamicResource FontCaption}"
                            Foreground="{DynamicResource BrushTextMuted}" VerticalAlignment="Center"/>
                 <Button Grid.Column="1" x:Name="BtnToggleRelayAdv" Content="自定义服务器"
@@ -109,7 +109,7 @@
                              FontSize="{DynamicResource FontSmall}"
                              Foreground="{DynamicResource BrushTextSecondary}"/>
                   <TextBox Grid.Column="1" x:Name="TxtSyncBroker"
-                           Watermark="默认：midikeyplayer.h.siyiyun.cn"
+                           Watermark="留空则使用默认服务器"
                            FontFamily="{DynamicResource FontMono}" FontSize="{DynamicResource FontSmall}"/>
                   <Button Grid.Column="2" Content="恢复默认" Classes="secondary"
                           FontSize="{DynamicResource FontCaption}" Padding="8,4"
@@ -208,7 +208,7 @@
           </ScrollViewer>
         </DockPanel>
 
-        <!-- 1B. 房间内（简洁三区） -->
+        <!-- 1B. 房间内 -->
         <DockPanel x:Name="SyncRoomPanel" IsVisible="False" Margin="16,14,16,14">
 
           <!-- 顶部房间栏 -->
@@ -241,16 +241,22 @@
                            Foreground="{DynamicResource BrushAccent}"/>
               </StackPanel>
 
-              <Button Grid.Column="1" x:Name="BtnSyncLeave" Content="退出房间"
-                      Background="{DynamicResource BrushDangerSoft}"
-                      Foreground="{DynamicResource BrushDangerText}"
-                      BorderBrush="{DynamicResource BrushDangerBorder}" BorderThickness="1"
-                      CornerRadius="6" Padding="12,5" FontSize="{DynamicResource FontSmall}"
-                      Click="SyncLeave_Click"/>
+              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                <CheckBox x:Name="ChkSyncTakeover" Content="房主接管"
+                          FontSize="{DynamicResource FontSmall}" FontWeight="SemiBold"
+                          ToolTip.Tip="开启后，由房主统一分配全员的乐器、声部和全局移调，成员无需自己调参数"
+                          Click="SyncTakeover_Click"/>
+                <Button x:Name="BtnSyncLeave" Content="退出房间"
+                        Background="{DynamicResource BrushDangerSoft}"
+                        Foreground="{DynamicResource BrushDangerText}"
+                        BorderBrush="{DynamicResource BrushDangerBorder}" BorderThickness="1"
+                        CornerRadius="6" Padding="12,5" FontSize="{DynamicResource FontSmall}"
+                        Click="SyncLeave_Click"/>
+              </StackPanel>
             </Grid>
           </Border>
 
-          <!-- 底部操作栏（极简：准备 / 试听测试 / 开始合奏 / 停止） -->
+          <!-- 底部操作栏 -->
           <Border DockPanel.Dock="Bottom" Margin="0,12,0,0" Padding="16,12" CornerRadius="10"
                   Background="{DynamicResource BrushSurface}"
                   BorderBrush="{DynamicResource BrushBorder}" BorderThickness="1">
@@ -287,8 +293,8 @@
             </StackPanel>
           </Border>
 
-          <!-- 中间双列：左 成员列表 / 右 我的准备 -->
-          <Grid ColumnDefinitions="1*,1*" ColumnSpacing="12">
+          <!-- 中间双列：左 成员列表（含房主接管分配） / 右 曲目与乐器配置 -->
+          <Grid ColumnDefinitions="11*,9*" ColumnSpacing="12">
 
             <!-- 左列：房间成员 -->
             <Border Grid.Column="0" CornerRadius="10"
@@ -298,11 +304,21 @@
                 <Border DockPanel.Dock="Top" Padding="14,10"
                         BorderBrush="{DynamicResource BrushBorder}" BorderThickness="0,0,0,1">
                   <Grid ColumnDefinitions="*,Auto">
-                    <TextBlock Grid.Column="0" x:Name="TxtSyncMemberHeader" Text="房间成员 (0)"
-                               FontWeight="SemiBold" FontSize="{DynamicResource FontBody}"/>
-                    <TextBlock Grid.Column="1" x:Name="TxtSyncReadyCount" Text="0/0 已准备"
-                               FontSize="{DynamicResource FontCaption}"
-                               Foreground="{DynamicResource BrushTextMuted}" VerticalAlignment="Center"/>
+                    <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                      <TextBlock x:Name="TxtSyncMemberHeader" Text="房间成员 (0)"
+                                 FontWeight="SemiBold" FontSize="{DynamicResource FontBody}"/>
+                      <TextBlock x:Name="TxtSyncReadyCount" Text="0/0 已准备"
+                                 FontSize="{DynamicResource FontCaption}"
+                                 Foreground="{DynamicResource BrushTextMuted}" VerticalAlignment="Center"/>
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="1" x:Name="HostTakeoverTools" IsVisible="False"
+                                Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                      <Button Content="一键分声部" Classes="secondary"
+                              FontSize="{DynamicResource FontCaption}" Padding="8,3"
+                              ToolTip.Tip="按人数把当前曲目的声轨自动分给房间里的每个人"
+                              Click="SyncAutoAssign_Click"/>
+                    </StackPanel>
                   </Grid>
                 </Border>
 
@@ -313,33 +329,60 @@
                         <Border Padding="10,8" Margin="0,0,0,6" CornerRadius="8"
                                 Background="{DynamicResource BrushSurfaceSunken}"
                                 BorderBrush="{DynamicResource BrushBorder}" BorderThickness="1">
-                          <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
-                            <Border Grid.Column="0" Width="28" Height="28" CornerRadius="14"
-                                    Background="{DynamicResource BrushAccentSoft}">
-                              <TextBlock Text="{Binding Initial}" HorizontalAlignment="Center"
-                                         VerticalAlignment="Center" FontWeight="SemiBold"
-                                         FontSize="{DynamicResource FontSmall}"
-                                         Foreground="{DynamicResource BrushAccent}"/>
-                            </Border>
+                          <StackPanel Spacing="6">
+                            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+                              <!-- 头像圆点：颜色与主界面 MIDI 声轨色号一一对应 -->
+                              <Border Grid.Column="0" Width="28" Height="28" CornerRadius="14"
+                                      Background="{Binding VoiceBrush}">
+                                <TextBlock Text="{Binding Initial}" HorizontalAlignment="Center"
+                                           VerticalAlignment="Center" FontWeight="SemiBold"
+                                           FontSize="{DynamicResource FontSmall}" Foreground="#FFFFFF"/>
+                              </Border>
 
-                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
-                              <TextBlock Text="{Binding Name}" FontWeight="SemiBold"
-                                         FontSize="{DynamicResource FontSmall}"
-                                         TextTrimming="CharacterEllipsis"/>
-                              <TextBlock Text="{Binding Voices}"
-                                         FontSize="{DynamicResource FontCaption}"
-                                         Foreground="{DynamicResource BrushTextSecondary}"
-                                         TextTrimming="CharacterEllipsis"/>
-                            </StackPanel>
+                              <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                  <TextBlock Text="{Binding Name}" FontWeight="SemiBold"
+                                             FontSize="{DynamicResource FontSmall}"
+                                             TextTrimming="CharacterEllipsis"/>
+                                  <Border IsVisible="{Binding SongMismatch}" Padding="5,1" CornerRadius="4"
+                                          Background="{DynamicResource BrushWarnSoft}"
+                                          BorderBrush="{DynamicResource BrushWarnBorder}" BorderThickness="1"
+                                          ToolTip.Tip="该成员导入的 MIDI 与房主不一致">
+                                    <TextBlock Text="曲目不同" FontSize="10"
+                                               Foreground="{DynamicResource BrushWarn}"/>
+                                  </Border>
+                                </StackPanel>
+                                <TextBlock Text="{Binding Summary}"
+                                           FontSize="{DynamicResource FontCaption}"
+                                           Foreground="{DynamicResource BrushTextSecondary}"
+                                           TextTrimming="CharacterEllipsis"/>
+                              </StackPanel>
 
-                            <Border Grid.Column="2" Padding="8,3" CornerRadius="4" VerticalAlignment="Center"
-                                    Background="{DynamicResource BrushSurface}"
-                                    BorderBrush="{DynamicResource BrushBorder}" BorderThickness="1">
-                              <TextBlock Text="{Binding ReadyText}"
-                                         FontSize="{DynamicResource FontCaption}"
-                                         FontWeight="SemiBold"/>
-                            </Border>
-                          </Grid>
+                              <Border Grid.Column="2" Padding="8,3" CornerRadius="4" VerticalAlignment="Center"
+                                      Background="{DynamicResource BrushSurface}"
+                                      BorderBrush="{DynamicResource BrushBorder}" BorderThickness="1">
+                                <TextBlock Text="{Binding ReadyText}"
+                                           FontSize="{DynamicResource FontCaption}"
+                                           FontWeight="SemiBold"/>
+                              </Border>
+                            </Grid>
+
+                            <!-- 房主接管模式下：直接为该成员选乐器与声部 -->
+                            <Grid IsVisible="{Binding CanHostEdit}" ColumnDefinitions="*,*" ColumnSpacing="8">
+                              <ComboBox Grid.Column="0" ItemsSource="{Binding KeymapOptions}"
+                                        SelectedItem="{Binding SelectedKeymap, Mode=TwoWay}"
+                                        FontSize="{DynamicResource FontCaption}"
+                                        HorizontalAlignment="Stretch"
+                                        Tag="{Binding PeerId}"
+                                        SelectionChanged="PeerKeymap_Changed"/>
+                              <ComboBox Grid.Column="1" ItemsSource="{Binding VoiceOptions}"
+                                        SelectedIndex="{Binding SelectedVoiceIndex, Mode=TwoWay}"
+                                        FontSize="{DynamicResource FontCaption}"
+                                        HorizontalAlignment="Stretch"
+                                        Tag="{Binding PeerId}"
+                                        SelectionChanged="PeerVoice_Changed"/>
+                            </Grid>
+                          </StackPanel>
                         </Border>
                       </DataTemplate>
                     </ItemsControl.ItemTemplate>
@@ -348,28 +391,35 @@
               </DockPanel>
             </Border>
 
-            <!-- 右列：我的准备（1 选曲 -> 2 选声部 -> 3 倒数） -->
+            <!-- 右列：准备与调音 -->
             <Border Grid.Column="1" CornerRadius="10"
                     Background="{DynamicResource BrushSurface}"
                     BorderBrush="{DynamicResource BrushBorder}" BorderThickness="1">
               <DockPanel>
                 <Border DockPanel.Dock="Top" Padding="14,10"
                         BorderBrush="{DynamicResource BrushBorder}" BorderThickness="0,0,0,1">
-                  <TextBlock Text="我的准备" FontWeight="SemiBold" FontSize="{DynamicResource FontBody}"/>
+                  <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock Grid.Column="0" x:Name="TxtRightHeader" Text="我的准备"
+                               FontWeight="SemiBold" FontSize="{DynamicResource FontBody}"/>
+                    <TextBlock Grid.Column="1" x:Name="TxtTakeoverBadge" Text="房主统一分配中"
+                               IsVisible="False" FontSize="{DynamicResource FontCaption}"
+                               Foreground="{DynamicResource BrushAccent}" VerticalAlignment="Center"/>
+                  </Grid>
                 </Border>
 
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
-                  <StackPanel Margin="14,12" Spacing="14">
+                  <StackPanel Margin="14,12" Spacing="12">
 
-                    <StackPanel Spacing="6">
+                    <!-- 1. 选择曲子 -->
+                    <StackPanel Spacing="5">
                       <Grid ColumnDefinitions="*,Auto">
-                        <TextBlock Grid.Column="0" Text="1. 选择曲子" FontWeight="SemiBold"
+                        <TextBlock Grid.Column="0" Text="1. 曲子" FontWeight="SemiBold"
                                    FontSize="{DynamicResource FontSmall}" VerticalAlignment="Center"/>
                         <Button Grid.Column="1" x:Name="BtnSyncOpenMidi" Content="选择 MIDI…" Classes="secondary"
-                                FontSize="{DynamicResource FontCaption}" Padding="10,4"
+                                FontSize="{DynamicResource FontCaption}" Padding="10,3"
                                 Click="SyncOpenMidi_Click"/>
                       </Grid>
-                      <Border Padding="10,8" CornerRadius="6"
+                      <Border Padding="10,7" CornerRadius="6"
                               Background="{DynamicResource BrushSurfaceSunken}"
                               BorderBrush="{DynamicResource BrushBorder}" BorderThickness="1">
                         <TextBlock x:Name="TxtSyncTrack" Text="还没选曲子，点右上角「选择 MIDI…」"
@@ -377,26 +427,62 @@
                       </Border>
                     </StackPanel>
 
-                    <StackPanel Spacing="6">
-                      <TextBlock Text="2. 勾选我要弹的声部" FontWeight="SemiBold"
+                    <!-- 2. 乐器（键位方案） -->
+                    <StackPanel Spacing="5">
+                      <TextBlock Text="2. 我的乐器（键位方案）" FontWeight="SemiBold"
+                                 FontSize="{DynamicResource FontSmall}"/>
+                      <ComboBox x:Name="CmbSyncKeymap" HorizontalAlignment="Stretch"
+                                FontSize="{DynamicResource FontSmall}"
+                                SelectionChanged="SyncKeymap_Changed"/>
+                    </StackPanel>
+
+                    <!-- 3. 全局移调（保持全场调式一致，且可弹音最多） -->
+                    <StackPanel Spacing="5">
+                      <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                        <TextBlock Grid.Column="0" Text="3. 全场移调（同调）" FontWeight="SemiBold"
+                                   FontSize="{DynamicResource FontSmall}" VerticalAlignment="Center"/>
+                        <TextBlock Grid.Column="1" x:Name="TxtSyncTranspose" Text="0"
+                                   FontFamily="{DynamicResource FontMono}" FontSize="{DynamicResource FontSmall}"
+                                   VerticalAlignment="Center"/>
+                        <Button Grid.Column="2" x:Name="BtnSyncBestTranspose" Content="一键最优" Classes="secondary"
+                                FontSize="{DynamicResource FontCaption}" Padding="8,3"
+                                ToolTip.Tip="保持全场调式一致，自动找全员能弹音符最多的移调"
+                                Click="SyncBestTranspose_Click"/>
+                      </Grid>
+                      <Slider x:Name="SliderSyncTranspose" Minimum="-24" Maximum="24" Value="0"
+                              TickFrequency="1" IsSnapToTickEnabled="True"
+                              ValueChanged="SyncTranspose_Changed"/>
+                    </StackPanel>
+
+                    <!-- 4. 我要弹的声部（带 MIDI 声轨对应颜色圆点） -->
+                    <StackPanel Spacing="5">
+                      <TextBlock Text="4. 我要弹的声部" FontWeight="SemiBold"
                                  FontSize="{DynamicResource FontSmall}"/>
                       <ItemsControl x:Name="SyncVoiceList">
                         <ItemsControl.ItemTemplate>
                           <DataTemplate x:DataType="local:SyncVoiceRow">
-                            <CheckBox Content="{Binding Label}" IsChecked="{Binding IsMine, Mode=TwoWay}"
+                            <CheckBox IsChecked="{Binding IsMine, Mode=TwoWay}"
                                       Margin="0,0,0,4" FontSize="{DynamicResource FontSmall}"
                                       ToolTip.Tip="{Binding Tip}"
-                                      Click="SyncVoiceToggle_Click"/>
+                                      Click="SyncVoiceToggle_Click">
+                              <StackPanel Orientation="Horizontal" Spacing="6">
+                                <Border Width="10" Height="10" CornerRadius="5" VerticalAlignment="Center"
+                                        Background="{Binding ColorBrush}"/>
+                                <TextBlock Text="{Binding Label}" VerticalAlignment="Center"/>
+                              </StackPanel>
+                            </CheckBox>
                           </DataTemplate>
                         </ItemsControl.ItemTemplate>
                       </ItemsControl>
                     </StackPanel>
 
+                    <!-- 5. 开演前倒数（含 0 秒） -->
                     <Grid x:Name="RowSyncCountdown" ColumnDefinitions="*,Auto">
-                      <TextBlock Grid.Column="0" Text="3. 开演前倒数" FontWeight="SemiBold"
+                      <TextBlock Grid.Column="0" Text="5. 开演前倒数" FontWeight="SemiBold"
                                  VerticalAlignment="Center" FontSize="{DynamicResource FontSmall}"/>
                       <ComboBox Grid.Column="1" x:Name="CmbSyncCountdown" Width="92"
-                                SelectedIndex="1" SelectionChanged="SyncCountdown_Changed">
+                                SelectedIndex="2" SelectionChanged="SyncCountdown_Changed">
+                        <ComboBoxItem Content="0 秒"/>
                         <ComboBoxItem Content="2 秒"/>
                         <ComboBoxItem Content="3 秒"/>
                         <ComboBoxItem Content="5 秒"/>

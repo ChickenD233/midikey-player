@@ -153,6 +153,16 @@ internal sealed class SyncMessage
 
     [JsonPropertyName("voice")] public string? Voice { get; set; }
 
+    [JsonPropertyName("keymap")] public string? Keymap { get; set; }
+
+    [JsonPropertyName("fp")] public string? Fp { get; set; }
+
+    [JsonPropertyName("targetId")] public string? TargetId { get; set; }
+
+    [JsonPropertyName("hostId")] public string? HostId { get; set; }
+
+    [JsonPropertyName("takeover")] public bool? Takeover { get; set; }
+
     [JsonPropertyName("xpose")] public int? Xpose { get; set; }
 
     [JsonPropertyName("delayMs")] public int? DelayMs { get; set; }
@@ -177,6 +187,8 @@ internal sealed class SyncPeerInfo
     [JsonPropertyName("id")] public string Id { get; set; } = "";
     [JsonPropertyName("name")] public string Name { get; set; } = "";
     [JsonPropertyName("voice")] public string Voice { get; set; } = "";
+    [JsonPropertyName("keymap")] public string Keymap { get; set; } = "";
+    [JsonPropertyName("fp")] public string Fp { get; set; } = "";
     [JsonPropertyName("xpose")] public int Xpose { get; set; }
     [JsonPropertyName("ready")] public bool Ready { get; set; }
 }
@@ -187,6 +199,10 @@ internal static class SyncKind
     internal const string Leave = "leave";
     internal const string Ready = "ready";
     internal const string Voice = "voice";
+    internal const string Keymap = "keymap";
+    internal const string Fp = "fp";
+    internal const string Takeover = "takeover";
+    internal const string Assign = "assign";
     internal const string Xpose = "xpose";
     internal const string Start = "start";
     internal const string Pause = "pause";

@@ -289,6 +289,100 @@ public partial class MainWindow
 
     internal AppConfig SyncConfigForSettings => _cfg;
 
+    internal string SyncKeymapNameForSettings => _keymap?.Name ?? KeymapProfile.Default.Name;
+
+    internal Avalonia.Media.IBrush VoiceColorBrushForSettings(int voiceIndex)
+        => voiceIndex >= 0
+            ? ResourceBrush("BrushVoice" + Music.Mod(voiceIndex, PianoRoll.VoiceCount))
+            : ResourceBrush("BrushTextMuted");
+
+    internal bool ApplySyncKeymapForSettings(string keymapName)
+    {
+        if (string.IsNullOrWhiteSpace(keymapName)) return false;
+        if (string.Equals(_keymap?.Name, keymapName, StringComparison.Ordinal)) return true;
+        var loaded = KeymapProfile.LoadByName(keymapName);
+        if (loaded == null) return false;
+        KeymapProfile.Current = loaded;
+        SyncKeymapUi();
+        return true;
+    }
+
+    internal (int BestTranspose, int PlayableNotes, int TotalNotes) ComputeBestEnsembleTransposeForSettings(
+        IReadOnlyList<(List<int> Voices, string KeymapName)> members)
+    {
+        if (_mixOrder.Count == 0) return (0, 0, 0);
+
+        var evaluated = new List<(List<RawNote> Notes, KeymapProfile Profile)>();
+        foreach (var (voices, keymapName) in members)
+        {
+            var raw = new List<RawNote>();
+            foreach (int v in voices)
+            {
+                if (v < 0 || v >= _mixOrder.Count) continue;
+                var cand = _mixOrder[v].Candidate;
+                foreach (var n in cand.Notes)
+                {
+                    raw.Add(new RawNote
+                    {
+                        Pitch = n.Pitch,
+                        Start = n.Start,
+                        End = n.End,
+                        Velocity = n.Velocity,
+                        Channel = n.Channel,
+                        Voice = v,
+                    });
+                }
+            }
+            if (raw.Count == 0) continue;
+            var prof = KeymapProfile.LoadByName(keymapName) ?? _keymap ?? KeymapProfile.Default;
+            evaluated.Add((raw, prof));
+        }
+
+        if (evaluated.Count == 0) return (0, 0, 0);
+
+        var savedCurrent = KeymapProfile.Current;
+        int lo = -AppConfig.MaxTransposeSemitones;
+        int hi = AppConfig.MaxTransposeSemitones;
+        int bestT = 0;
+        int bestPlayable = -1;
+        int bestSkip = int.MaxValue;
+        int totalNotes = 0;
+        foreach (var e in evaluated) totalNotes += e.Notes.Count;
+
+        try
+        {
+            for (int t = lo; t <= hi; t++)
+            {
+                int playable = 0;
+                int skip = 0;
+                foreach (var (raw, prof) in evaluated)
+                {
+                    KeymapProfile.Current = prof;
+                    var mapped = NoteMapper.Map(raw, t, manualBaseOctave: null, foldOctave: _cfg.FoldOctave);
+                    int p = NoteMapper.Playable(mapped.Notes).Count;
+                    playable += p;
+                    skip += mapped.SkipCount;
+                }
+
+                bool win = playable > bestPlayable
+                           || (playable == bestPlayable && skip < bestSkip)
+                           || (playable == bestPlayable && skip == bestSkip && Math.Abs(t) < Math.Abs(bestT));
+                if (win)
+                {
+                    bestPlayable = playable;
+                    bestSkip = skip;
+                    bestT = t;
+                }
+            }
+        }
+        finally
+        {
+            KeymapProfile.Current = savedCurrent;
+        }
+
+        return (bestT, Math.Max(0, bestPlayable), totalNotes);
+    }
+
     internal void InsertSyncLogForSettings(string message) => InsertLog(message);
 
     internal void SaveConfigForSettings() => _cfg.Save();

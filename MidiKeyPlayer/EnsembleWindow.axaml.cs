@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.IO;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
+using Avalonia.Media;
 using Avalonia.Threading;
 using MidiKeyPlayer.Engine;
 
@@ -14,9 +15,12 @@ public partial class EnsembleWindow : Window
 
     private readonly ObservableCollection<SyncPeerRow> _syncPeerRows = new();
     private readonly ObservableCollection<SyncVoiceRow> _syncVoiceRows = new();
+    private IReadOnlyList<string> _keymapNames = Array.Empty<string>();
 
     private DispatcherTimer? _syncUiTimer;
     private string _syncFingerprint = "";
+    private string _savedLocalKeymap = "";
+    private string _lastOptimalHint = "";
     private bool _syncUiUpdating;
 
     public EnsembleWindow()
@@ -41,22 +45,32 @@ public partial class EnsembleWindow : Window
         if (SyncPeerList != null) SyncPeerList.ItemsSource = _syncPeerRows;
         if (SyncVoiceList != null) SyncVoiceList.ItemsSource = _syncVoiceRows;
 
+        _keymapNames = KeymapProfile.ListSchemeNames();
+        if (CmbSyncKeymap != null)
+        {
+            _syncUiUpdating = true;
+            CmbSyncKeymap.ItemsSource = _keymapNames;
+            CmbSyncKeymap.SelectedItem = _mainWindow?.SyncKeymapNameForSettings;
+            _syncUiUpdating = false;
+        }
+
         var cfg = _mainWindow?.SyncConfigForSettings;
         if (cfg != null)
         {
             if (TxtSyncName != null && cfg.SyncPeerName.Length > 0) TxtSyncName.Text = cfg.SyncPeerName;
             string savedHost = SyncRoomInfo.NormalizeHost(cfg.SyncBroker);
-            if (savedHost.EndsWith(".workers.dev", StringComparison.OrdinalIgnoreCase))
+            if (savedHost.EndsWith(".workers.dev", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(savedHost, SyncRoomInfo.DefaultRelayHost, StringComparison.OrdinalIgnoreCase))
             {
-                savedHost = SyncRoomInfo.DefaultRelayHost;
-                cfg.SyncBroker = savedHost;
+                savedHost = "";
+                cfg.SyncBroker = SyncRoomInfo.DefaultRelayHost;
             }
-            if (TxtSyncBroker != null && savedHost.Length > 0) TxtSyncBroker.Text = savedHost;
+            if (TxtSyncBroker != null) TxtSyncBroker.Text = savedHost;
             if (TxtSyncRoom != null && cfg.SyncRoomName.Length > 0) TxtSyncRoom.Text = cfg.SyncRoomName;
             if (CmbSyncCountdown != null)
-                CmbSyncCountdown.SelectedIndex = Math.Clamp(cfg.SyncCountdownIndex, 0, 4);
+                CmbSyncCountdown.SelectedIndex = Math.Clamp(cfg.SyncCountdownIndex, 0, 5);
         }
-        if (CmbSyncCountdown != null && CmbSyncCountdown.SelectedIndex < 0) CmbSyncCountdown.SelectedIndex = 1;
+        if (CmbSyncCountdown != null && CmbSyncCountdown.SelectedIndex < 0) CmbSyncCountdown.SelectedIndex = 2;
         UpdateRelayPillText();
         RefreshSyncUi();
     }
@@ -65,8 +79,9 @@ public partial class EnsembleWindow : Window
     {
         if (TxtRelayPill == null) return;
         string host = SyncRoomInfo.NormalizeHost(TxtSyncBroker?.Text);
-        if (host.Length == 0) host = SyncRoomInfo.DefaultRelayHost;
-        TxtRelayPill.Text = $"服务器：{host}";
+        bool isDefault = host.Length == 0
+                         || string.Equals(host, SyncRoomInfo.DefaultRelayHost, StringComparison.OrdinalIgnoreCase);
+        TxtRelayPill.Text = isDefault ? "服务器：默认" : $"服务器：{host}";
     }
 
     private void ModeOnline_Click(object? sender, RoutedEventArgs e) => SetMode(online: true);
@@ -99,7 +114,7 @@ public partial class EnsembleWindow : Window
 
     private void ResetRelayHost_Click(object? sender, RoutedEventArgs e)
     {
-        if (TxtSyncBroker != null) TxtSyncBroker.Text = SyncRoomInfo.DefaultRelayHost;
+        if (TxtSyncBroker != null) TxtSyncBroker.Text = "";
         UpdateRelayPillText();
     }
 
@@ -111,7 +126,16 @@ public partial class EnsembleWindow : Window
             _sync.Dispose();
             _sync = null;
         }
-        if (hadRoom) _mainWindow?.ClearSyncMaskForSettings();
+        if (hadRoom)
+        {
+            _mainWindow?.ClearSyncMaskForSettings();
+            if (_savedLocalKeymap.Length > 0)
+            {
+                _mainWindow?.ApplySyncKeymapForSettings(_savedLocalKeymap);
+                _savedLocalKeymap = "";
+            }
+        }
+        _lastOptimalHint = "";
     }
 
     internal void OnMainTrackChanged()
@@ -126,17 +150,21 @@ public partial class EnsembleWindow : Window
         string fp = _mainWindow?.SyncTrackFingerprintForSettings() ?? "";
         bool changed = fp != _syncFingerprint;
         _syncFingerprint = fp;
-        if (fp.Length > 0 && _sync != null)
+        if (_sync != null)
         {
-            int curCount = _mainWindow?.SyncVoiceCountForSettings() ?? 0;
-            if (changed || curCount == 0)
-                _mainWindow?.PrepareSyncTracksForSettings();
-
-            if (_sync.SelfVoice.Length == 0 && (_mainWindow?.SyncVoiceCountForSettings() ?? 0) > 0)
+            if (fp.Length > 0)
             {
-                _sync.SetSelfVoice("1");
-                PushMaskToMainWindow();
+                int curCount = _mainWindow?.SyncVoiceCountForSettings() ?? 0;
+                if (changed || curCount == 0)
+                    _mainWindow?.PrepareSyncTracksForSettings();
+
+                if (!_sync.HostTakeover && _sync.SelfVoice.Length == 0 && (_mainWindow?.SyncVoiceCountForSettings() ?? 0) > 0)
+                {
+                    _sync.SetSelfVoice("1");
+                    PushMaskToMainWindow();
+                }
             }
+            if (changed) _sync.SetSelfFp(fp);
         }
     }
 
@@ -157,6 +185,15 @@ public partial class EnsembleWindow : Window
 
         var session = _sync!;
         bool isHost = session.IsHost;
+        bool takeover = session.HostTakeover;
+        bool memberLocked = takeover && !isHost;
+
+        // 成员在房主接管模式下自动同步房主指定的乐器（键位）
+        if (memberLocked && !string.IsNullOrEmpty(session.SelfKeymap))
+        {
+            _mainWindow?.ApplySyncKeymapForSettings(session.SelfKeymap);
+        }
+
         var peers = session.SnapshotPeers();
         int ready = 0;
         foreach (var p in peers) if (p.Ready) ready++;
@@ -174,7 +211,16 @@ public partial class EnsembleWindow : Window
         }
 
         if (BtnSyncCopyInvite != null) BtnSyncCopyInvite.IsVisible = isHost;
+        if (ChkSyncTakeover != null)
+        {
+            ChkSyncTakeover.IsVisible = isHost;
+            _syncUiUpdating = true;
+            ChkSyncTakeover.IsChecked = takeover;
+            _syncUiUpdating = false;
+        }
+        if (HostTakeoverTools != null) HostTakeoverTools.IsVisible = isHost && takeover;
         if (RowSyncCountdown != null) RowSyncCountdown.IsVisible = isHost;
+        if (TxtTakeoverBadge != null) TxtTakeoverBadge.IsVisible = takeover;
         if (TxtSyncMemberHeader != null) TxtSyncMemberHeader.Text = $"房间成员 ({peers.Count})";
         if (TxtSyncReadyCount != null) TxtSyncReadyCount.Text = $"{ready}/{peers.Count} 已准备";
 
@@ -186,6 +232,32 @@ public partial class EnsembleWindow : Window
                 ? "还没选曲子，点右上角「选择 MIDI…」"
                 : fileName;
         }
+
+        if (CmbSyncKeymap != null)
+        {
+            _syncUiUpdating = true;
+            string curKm = !string.IsNullOrEmpty(session.SelfKeymap)
+                ? session.SelfKeymap
+                : (_mainWindow?.SyncKeymapNameForSettings ?? "");
+            CmbSyncKeymap.SelectedItem = curKm;
+            CmbSyncKeymap.IsEnabled = !memberLocked;
+            _syncUiUpdating = false;
+        }
+
+        int shownXpose = session.SelfTranspose;
+        if (TxtSyncTranspose != null) TxtSyncTranspose.Text = shownXpose > 0 ? $"+{shownXpose}" : shownXpose.ToString();
+        if (SliderSyncTranspose != null)
+        {
+            _syncUiUpdating = true;
+            if (Math.Abs(SliderSyncTranspose.Value - shownXpose) > 0.5)
+                SliderSyncTranspose.Value = shownXpose;
+            SliderSyncTranspose.IsEnabled = isHost || !takeover;
+            _syncUiUpdating = false;
+        }
+        if (BtnSyncBestTranspose != null)
+            BtnSyncBestTranspose.IsEnabled = _syncFingerprint.Length > 0 && (isHost || !takeover);
+
+        if (SyncVoiceList != null) SyncVoiceList.IsEnabled = !memberLocked;
 
         ApplySyncTransportUi(BuildSyncUiState(session, isHost));
 
@@ -200,26 +272,83 @@ public partial class EnsembleWindow : Window
         RebuildSyncVoiceRows();
     }
 
+    private IBrush VoiceBrushFor(string voiceText)
+    {
+        var voices = ParseVoices(voiceText);
+        int idx = voices.Count > 0 ? voices[0] : -1;
+        return _mainWindow?.VoiceColorBrushForSettings(idx) ?? Brushes.Gray;
+    }
+
+    private List<string> BuildHostVoiceOptions()
+    {
+        var opts = new List<string> { "声部：未选" };
+        int count = _mainWindow?.SyncVoiceCountForSettings() ?? 0;
+        for (int v = 0; v < count; v++)
+        {
+            string name = _mainWindow?.SyncVoiceNameForSettings(v) ?? $"声部 {v + 1}";
+            opts.Add($"{v + 1}. {name}");
+        }
+        if (count > 1) opts.Add("全部声部");
+        return opts;
+    }
+
     private void RebuildSyncPeerRows()
     {
         if (_sync == null) return;
         var peers = _sync.SnapshotPeers();
         string selfId = _sync.PeerId;
+        bool canHostEdit = _sync.IsHost && _sync.HostTakeover;
+        string hostFp = "";
+        foreach (var p in peers)
+        {
+            if (p.Id == _sync.HostId || (_sync.IsHost && p.Id == selfId))
+            {
+                hostFp = p.Fp;
+                break;
+            }
+        }
+        if (hostFp.Length == 0 && _sync.IsHost) hostFp = _syncFingerprint;
+
+        var voiceOptions = canHostEdit ? BuildHostVoiceOptions() : new List<string>();
+        int voiceCount = _mainWindow?.SyncVoiceCountForSettings() ?? 0;
+
+        _syncUiUpdating = true;
         _syncPeerRows.Clear();
         foreach (var p in peers)
         {
             string rawName = string.IsNullOrWhiteSpace(p.Name) ? "无名" : p.Name;
             string initial = rawName.Substring(0, 1);
+            string voiceDesc = p.Voice.Length > 0 ? $"声部 {p.Voice}" : "未选声部";
+            string kmDesc = p.Keymap.Length > 0 ? p.Keymap : "默认乐器";
+            bool mismatch = hostFp.Length > 0 && p.Fp.Length > 0 && !string.Equals(p.Fp, hostFp, StringComparison.OrdinalIgnoreCase);
+
+            int selVoiceIdx = 0;
+            if (canHostEdit)
+            {
+                var pv = ParseVoices(p.Voice);
+                if (voiceCount > 1 && pv.Count == voiceCount) selVoiceIdx = voiceOptions.Count - 1;
+                else if (pv.Count > 0 && pv[0] >= 0 && pv[0] < voiceCount) selVoiceIdx = pv[0] + 1;
+            }
+
             _syncPeerRows.Add(new SyncPeerRow
             {
+                PeerId = p.Id,
                 Mark = p.Id == selfId ? "●" : "",
                 Initial = initial,
                 Name = rawName + (p.Id == selfId ? "（我）" : ""),
-                Voices = p.Voice.Length > 0 ? $"声部 {p.Voice}" : "未选声部",
-                Transpose = "",
+                Voices = voiceDesc,
+                Summary = $"{voiceDesc} · {kmDesc}",
                 ReadyText = p.Ready ? "已准备" : "未准备",
+                VoiceBrush = VoiceBrushFor(p.Voice),
+                SongMismatch = mismatch,
+                CanHostEdit = canHostEdit,
+                KeymapOptions = _keymapNames,
+                SelectedKeymap = p.Keymap.Length > 0 ? p.Keymap : (_keymapNames.Count > 0 ? _keymapNames[0] : ""),
+                VoiceOptions = voiceOptions,
+                SelectedVoiceIndex = selVoiceIdx,
             });
         }
+        _syncUiUpdating = false;
     }
 
     private void RebuildSyncVoiceRows()
@@ -238,6 +367,7 @@ public partial class EnsembleWindow : Window
                 Label = $"{v + 1}. {name}",
                 IsMine = mine.Contains(v),
                 Tip = "勾上即由你弹奏这个声部",
+                ColorBrush = _mainWindow?.VoiceColorBrushForSettings(v) ?? Brushes.Gray,
             });
         }
     }
@@ -310,6 +440,9 @@ public partial class EnsembleWindow : Window
         _mainWindow?.CancelScheduledSyncForSettings();
         CloseSyncSession();
         SaySync("");
+        _lastOptimalHint = "";
+
+        _savedLocalKeymap = _mainWindow?.SyncKeymapNameForSettings ?? "";
 
         var cfg = _mainWindow?.SyncConfigForSettings;
         string name = (TxtSyncName?.Text ?? "").Trim();
@@ -350,7 +483,8 @@ public partial class EnsembleWindow : Window
         _syncFingerprint = _mainWindow?.SyncTrackFingerprintForSettings() ?? "";
 
         string initialVoice = (_mainWindow?.SyncVoiceCountForSettings() ?? 0) > 0 ? "1" : "";
-        session.Connect(initialVoice);
+        int localXpose = _mainWindow?.LocalTransposeForSettings ?? 0;
+        session.Connect(initialVoice, _savedLocalKeymap, _syncFingerprint, localXpose);
         if (initialVoice.Length > 0) PushMaskToMainWindow();
 
         StartSyncUiTimer();
@@ -364,18 +498,138 @@ public partial class EnsembleWindow : Window
     }
 
     private static int CountdownFromIndex(int index)
-        => index switch { 0 => 2, 1 => 3, 2 => 5, 3 => 10, 4 => 15, _ => 3 };
+        => index switch { 0 => 0, 1 => 2, 2 => 3, 3 => 5, 4 => 10, 5 => 15, _ => 3 };
 
     private void SyncCountdown_Changed(object? sender, SelectionChangedEventArgs e)
     {
-        int sec = CountdownFromIndex(CmbSyncCountdown?.SelectedIndex ?? 1);
+        if (_syncUiUpdating) return;
+        int sec = CountdownFromIndex(CmbSyncCountdown?.SelectedIndex ?? 2);
         if (_sync != null) _sync.CountdownSec = sec;
         var cfg = _mainWindow?.SyncConfigForSettings;
         if (cfg != null)
         {
-            cfg.SyncCountdownIndex = Math.Clamp(CmbSyncCountdown?.SelectedIndex ?? 1, 0, 4);
+            cfg.SyncCountdownIndex = Math.Clamp(CmbSyncCountdown?.SelectedIndex ?? 2, 0, 5);
             _mainWindow?.SaveConfigForSettings();
         }
+        RefreshSyncUi();
+    }
+
+    private void SyncKeymap_Changed(object? sender, SelectionChangedEventArgs e)
+    {
+        if (_syncUiUpdating || _sync == null) return;
+        if (CmbSyncKeymap?.SelectedItem is not string km || km.Length == 0) return;
+        _mainWindow?.ApplySyncKeymapForSettings(km);
+        _sync.SetSelfKeymap(km);
+        RefreshSyncUi();
+    }
+
+    private void SyncTakeover_Click(object? sender, RoutedEventArgs e)
+    {
+        if (_syncUiUpdating || _sync is not { IsHost: true }) return;
+        _sync.HostSetTakeover(ChkSyncTakeover?.IsChecked == true);
+        RefreshSyncUi();
+    }
+
+    private void SyncAutoAssign_Click(object? sender, RoutedEventArgs e)
+    {
+        if (_sync is not { IsHost: true, HostTakeover: true } session) return;
+        int voiceCount = _mainWindow?.SyncVoiceCountForSettings() ?? 0;
+        var peers = session.SnapshotPeers();
+        if (voiceCount == 0 || peers.Count == 0)
+        {
+            _lastOptimalHint = "请先导入带声轨的 MIDI 曲子，再一键分声部。";
+            RefreshSyncUi();
+            return;
+        }
+
+        var buckets = new List<int>[peers.Count];
+        for (int i = 0; i < peers.Count; i++) buckets[i] = new List<int>();
+        for (int v = 0; v < voiceCount; v++)
+            buckets[v % peers.Count].Add(v);
+
+        for (int i = 0; i < peers.Count; i++)
+        {
+            string voiceStr = FormatVoices(buckets[i]);
+            session.HostAssignPeer(peers[i].Id, voiceStr, null);
+        }
+        PushMaskToMainWindow();
+        _lastOptimalHint = $"已将 {voiceCount} 个声部自动分给 {peers.Count} 位成员。";
+        RefreshSyncUi();
+    }
+
+    private void PeerKeymap_Changed(object? sender, SelectionChangedEventArgs e)
+    {
+        if (_syncUiUpdating || _sync is not { IsHost: true, HostTakeover: true } session) return;
+        if (sender is not ComboBox cb || cb.Tag is not string peerId) return;
+        if (cb.SelectedItem is not string km || km.Length == 0) return;
+
+        session.HostAssignPeer(peerId, null, km);
+        if (peerId == session.PeerId) _mainWindow?.ApplySyncKeymapForSettings(km);
+    }
+
+    private void PeerVoice_Changed(object? sender, SelectionChangedEventArgs e)
+    {
+        if (_syncUiUpdating || _sync is not { IsHost: true, HostTakeover: true } session) return;
+        if (sender is not ComboBox cb || cb.Tag is not string peerId) return;
+        int idx = cb.SelectedIndex;
+        if (idx < 0) return;
+
+        int voiceCount = _mainWindow?.SyncVoiceCountForSettings() ?? 0;
+        string voiceStr;
+        if (idx == 0) voiceStr = "";
+        else if (voiceCount > 1 && idx == voiceCount + 1)
+            voiceStr = FormatVoices(Enumerable.Range(0, voiceCount));
+        else
+            voiceStr = idx.ToString();
+
+        session.HostAssignPeer(peerId, voiceStr, null);
+        if (peerId == session.PeerId) PushMaskToMainWindow();
+    }
+
+    private void SyncTranspose_Changed(object? sender, Avalonia.Controls.Primitives.RangeBaseValueChangedEventArgs e)
+    {
+        if (_syncUiUpdating || _sync == null) return;
+        int t = (int)Math.Round(SliderSyncTranspose?.Value ?? 0);
+        if (TxtSyncTranspose != null) TxtSyncTranspose.Text = t > 0 ? $"+{t}" : t.ToString();
+        _sync.SetSelfTranspose(t);
+        PushMaskToMainWindow();
+    }
+
+    private void SyncBestTranspose_Click(object? sender, RoutedEventArgs e)
+    {
+        if (_sync == null || _mainWindow == null) return;
+        SyncTrackFromMainWindow();
+        if (_syncFingerprint.Length == 0)
+        {
+            _lastOptimalHint = "请先选一首 MIDI 曲子，再算最优移调。";
+            RefreshSyncUi();
+            return;
+        }
+
+        var assignments = new List<(List<int> Voices, string KeymapName)>();
+        var peers = _sync.SnapshotPeers();
+        foreach (var p in peers)
+        {
+            var voices = ParseVoices(p.Voice);
+            if (voices.Count == 0) continue;
+            string km = p.Keymap.Length > 0 ? p.Keymap : _mainWindow.SyncKeymapNameForSettings;
+            assignments.Add((voices, km));
+        }
+
+        if (assignments.Count == 0)
+        {
+            int count = _mainWindow.SyncVoiceCountForSettings();
+            if (count > 0)
+                assignments.Add((Enumerable.Range(0, count).ToList(), _mainWindow.SyncKeymapNameForSettings));
+        }
+
+        var (bestT, playable, total) = _mainWindow.ComputeBestEnsembleTransposeForSettings(assignments);
+        _sync.SetSelfTranspose(bestT);
+        PushMaskToMainWindow();
+        string sign = bestT > 0 ? $"+{bestT}" : bestT.ToString();
+        _lastOptimalHint = total > 0
+            ? $"已优化移调为 {sign}（调式一致，全场可弹 {playable}/{total} 音）。"
+            : $"已设置移调为 {sign}。";
         RefreshSyncUi();
     }
 
@@ -547,12 +801,13 @@ public partial class EnsembleWindow : Window
         if (BtnSyncPrimary != null)
         {
             BtnSyncPrimary.IsVisible = s.IsHost;
+            string cd = s.CountdownSec == 0 ? "立即" : $"{s.CountdownSec}s";
             BtnSyncPrimary.Content = s.Transport switch
             {
                 SyncTransport.Playing => "⏸ 暂停",
                 SyncTransport.Paused => "▶ 继续",
                 SyncTransport.Stopped => "▶ 重新开始",
-                _ => $"▶ 开始合奏 ({s.CountdownSec}s)",
+                _ => $"▶ 开始合奏 ({cd})",
             };
             BtnSyncPrimary.IsEnabled = s.IsHost && s.Transport switch
             {
@@ -573,7 +828,10 @@ public partial class EnsembleWindow : Window
             BtnSyncStop.IsEnabled = hostCanStop;
         }
         if (TxtSyncMemberControl != null) TxtSyncMemberControl.IsVisible = !s.IsHost;
-        if (TxtSyncHint != null) TxtSyncHint.Text = SyncHintText(s);
+        if (TxtSyncHint != null)
+            TxtSyncHint.Text = _lastOptimalHint.Length > 0 && s.Transport == SyncTransport.Idle
+                ? _lastOptimalHint
+                : SyncHintText(s);
     }
 
     private static string SyncHintText(SyncUiState s)
@@ -625,8 +883,7 @@ public partial class EnsembleWindow : Window
             _mainWindow?.ClearSyncMaskForSettings();
             return;
         }
-        int localTranspose = _mainWindow?.LocalTransposeForSettings ?? 0;
-        _mainWindow?.ApplySyncMaskForSettings(ParseVoices(session.SelfVoice), localTranspose);
+        _mainWindow?.ApplySyncMaskForSettings(ParseVoices(session.SelfVoice), session.SelfTranspose);
     }
 
     internal void FillSyncPageForDev(string state = "idle")
@@ -653,6 +910,7 @@ public partial class EnsembleWindow : Window
 
         SetMode(online: true);
         bool isHost = true;
+        bool takeover = state.Equals("takeover", StringComparison.OrdinalIgnoreCase);
         string name = state;
         int colon = state.IndexOf(':');
         if (colon >= 0)
@@ -674,12 +932,19 @@ public partial class EnsembleWindow : Window
         if (TxtSyncRoomBadge != null) TxtSyncRoomBadge.Text = "房间：小明的琴房";
         if (TxtSyncConnPill != null) TxtSyncConnPill.Text = "3 人在线";
         if (BtnSyncCopyInvite != null) BtnSyncCopyInvite.IsVisible = isHost;
+        if (ChkSyncTakeover != null) { ChkSyncTakeover.IsVisible = isHost; ChkSyncTakeover.IsChecked = takeover; }
+        if (HostTakeoverTools != null) HostTakeoverTools.IsVisible = isHost && takeover;
+        if (TxtTakeoverBadge != null) TxtTakeoverBadge.IsVisible = takeover;
         if (RowSyncCountdown != null) RowSyncCountdown.IsVisible = isHost;
         if (TxtSyncMemberHeader != null) TxtSyncMemberHeader.Text = "房间成员 (3)";
         if (TxtSyncReadyCount != null) TxtSyncReadyCount.Text = "2/3 已准备";
         if (TxtSyncTrack != null) TxtSyncTrack.Text = "夜曲 Op.9 No.2.mid";
+        if (TxtSyncTranspose != null) TxtSyncTranspose.Text = "+2";
+        _syncUiUpdating = true;
+        if (SliderSyncTranspose != null) SliderSyncTranspose.Value = 2;
         if (ChkSyncReady != null) ChkSyncReady.IsChecked = true;
-        if (CmbSyncCountdown != null) CmbSyncCountdown.SelectedIndex = 1;
+        if (CmbSyncCountdown != null) CmbSyncCountdown.SelectedIndex = 2;
+        _syncUiUpdating = false;
 
         ApplySyncTransportUi(new SyncUiState
         {
@@ -692,10 +957,33 @@ public partial class EnsembleWindow : Window
             CountdownSec = 3,
         });
 
+        var vOpts = new List<string> { "声部：未选", "1. 主旋律", "2. 和声", "3. 贝斯", "4. 鼓", "全部声部" };
         _syncPeerRows.Clear();
-        _syncPeerRows.Add(new SyncPeerRow { Mark = "●", Initial = "明", Name = "小明（我）", Voices = "声部 1、3", ReadyText = "已准备" });
-        _syncPeerRows.Add(new SyncPeerRow { Mark = "", Initial = "红", Name = "小红", Voices = "声部 2、4", ReadyText = "已准备" });
-        _syncPeerRows.Add(new SyncPeerRow { Mark = "", Initial = "王", Name = "老王", Voices = "未选声部", ReadyText = "未准备" });
+        _syncPeerRows.Add(new SyncPeerRow
+        {
+            PeerId = "m1", Mark = "●", Initial = "明", Name = "小明（我）",
+            Voices = "声部 1", Summary = "声部 1 · 21 键半音", ReadyText = "已准备",
+            VoiceBrush = _mainWindow?.VoiceColorBrushForSettings(0) ?? Brushes.SteelBlue,
+            CanHostEdit = takeover, KeymapOptions = _keymapNames, SelectedKeymap = "21 键半音",
+            VoiceOptions = vOpts, SelectedVoiceIndex = 1,
+        });
+        _syncPeerRows.Add(new SyncPeerRow
+        {
+            PeerId = "m2", Mark = "", Initial = "红", Name = "小红",
+            Voices = "声部 2", Summary = "声部 2 · 21 键自然音", ReadyText = "已准备",
+            VoiceBrush = _mainWindow?.VoiceColorBrushForSettings(1) ?? Brushes.SeaGreen,
+            CanHostEdit = takeover, KeymapOptions = _keymapNames, SelectedKeymap = "21 键自然音",
+            VoiceOptions = vOpts, SelectedVoiceIndex = 2,
+        });
+        _syncPeerRows.Add(new SyncPeerRow
+        {
+            PeerId = "m3", Mark = "", Initial = "王", Name = "老王",
+            Voices = "声部 3", Summary = "声部 3 · 37 键", ReadyText = "未准备",
+            VoiceBrush = _mainWindow?.VoiceColorBrushForSettings(2) ?? Brushes.Goldenrod,
+            SongMismatch = true,
+            CanHostEdit = takeover, KeymapOptions = _keymapNames, SelectedKeymap = _keymapNames.Count > 0 ? _keymapNames[0] : "",
+            VoiceOptions = vOpts, SelectedVoiceIndex = 3,
+        });
 
         _syncVoiceRows.Clear();
         string[] names = { "主旋律", "和声", "贝斯", "鼓" };
@@ -705,8 +993,9 @@ public partial class EnsembleWindow : Window
             {
                 Index = v,
                 Label = $"{v + 1}. {names[v]}",
-                IsMine = v == 0 || v == 2,
+                IsMine = v == 0,
                 Tip = "勾上即由你弹奏这个声部",
+                ColorBrush = _mainWindow?.VoiceColorBrushForSettings(v) ?? Brushes.Gray,
             });
         }
     }
@@ -714,12 +1003,20 @@ public partial class EnsembleWindow : Window
 
 public sealed class SyncPeerRow
 {
+    public string PeerId { get; init; } = "";
     public string Mark { get; init; } = "";
     public string Initial { get; init; } = "?";
     public string Name { get; init; } = "";
     public string Voices { get; init; } = "";
-    public string Transpose { get; init; } = "";
+    public string Summary { get; init; } = "";
     public string ReadyText { get; init; } = "";
+    public IBrush VoiceBrush { get; init; } = Brushes.Gray;
+    public bool SongMismatch { get; init; }
+    public bool CanHostEdit { get; init; }
+    public IReadOnlyList<string> KeymapOptions { get; init; } = Array.Empty<string>();
+    public string SelectedKeymap { get; set; } = "";
+    public IReadOnlyList<string> VoiceOptions { get; init; } = Array.Empty<string>();
+    public int SelectedVoiceIndex { get; set; }
 }
 
 public sealed class SyncVoiceRow
@@ -728,4 +1025,5 @@ public sealed class SyncVoiceRow
     public string Label { get; init; } = "";
     public bool IsMine { get; set; }
     public string Tip { get; init; } = "";
+    public IBrush ColorBrush { get; init; } = Brushes.Gray;
 }

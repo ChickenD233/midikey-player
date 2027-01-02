@@ -24,7 +24,7 @@ const MAX_PEERS = 32;
 const MAX_MESSAGE = 4096;
 const MAX_EVENTS = 64;
 const RATE_LIMIT_PER_10S = 60;
-const PEER_TIMEOUT_SEC = 45;
+const PEER_TIMEOUT_SEC = 25;
 const ROOM_EXPIRE_SEC = 86400;
 const MAX_POLL_WAIT_SEC = 15;
 const GUARD_HEADER = "<?php http_response_code(403); exit; ?>\n";
@@ -43,7 +43,7 @@ if ($action === '') {
 
 if ($action === '' || $action === 'info') {
     header('Content-Type: text/plain; charset=utf-8');
-    echo "MidiKeyPlayer PHP sync relay (v" . PROTOCOL_VERSION . ")";
+    echo "MidiKeyPlayer PHP sync relay (v2-takeover)";
     exit;
 }
 
@@ -99,6 +99,8 @@ function handleJoin(string $dataDir, string $roomKey): void
         $name = '无名';
     }
     $voice = cleanText($msg['voice'] ?? '', MAX_VOICE);
+    $keymap = cleanText($msg['keymap'] ?? '', MAX_VOICE);
+    $fp = cleanText($msg['fp'] ?? '', 32);
     $xpose = clampSemitones($msg['xpose'] ?? 0);
 
     // 1% 概率顺手清理超过 24 小时的空房间文件
@@ -106,12 +108,15 @@ function handleJoin(string $dataDir, string $roomKey): void
         gcOldRooms($dataDir);
     }
 
-    $result = withRoomLock($dataDir, $roomKey, true, function (array &$room) use ($peerId, $verifier, $name, $voice, $xpose) {
+    $result = withRoomLock($dataDir, $roomKey, true, function (array &$room) use ($peerId, $verifier, $name, $voice, $keymap, $fp, $xpose) {
         $now = nowMs();
         pruneStalePeers($room, $now);
 
         if (empty($room['verifier']) || count($room['peers']) === 0) {
             $room['verifier'] = $verifier;
+            $room['hostId'] = $peerId;
+            $room['takeover'] = false;
+            $room['unifiedXpose'] = 0;
             $room['events'] = [];
         } elseif (!hash_equals((string)$room['verifier'], $verifier)) {
             return ['error' => '密码不对', 'status' => 403];
@@ -126,6 +131,8 @@ function handleJoin(string $dataDir, string $roomKey): void
             'id' => $peerId,
             'name' => $name,
             'voice' => $voice,
+            'keymap' => $keymap,
+            'fp' => $fp,
             'xpose' => $xpose,
             'ready' => false,
             'token' => $token,
@@ -144,6 +151,9 @@ function handleJoin(string $dataDir, string $roomKey): void
             'token' => $token,
             'seq' => $room['seq'],
             'peers' => publicPeers($room['peers']),
+            'takeover' => !empty($room['takeover']),
+            'hostId' => (string)($room['hostId'] ?? ''),
+            'xpose' => (int)($room['unifiedXpose'] ?? 0),
             'serverMs' => $now,
         ];
     });
@@ -204,17 +214,28 @@ function handleSend(string $dataDir, string $roomKey): void
         switch ($type) {
             case 'leave':
                 $closeRoom = (($msg['closeRoom'] ?? false) === true);
+                $hadOthers = count($room['peers']) > 1;
                 unset($room['peers'][$peerId]);
                 if ($closeRoom) {
                     $room['peers'] = [];
                     $room['verifier'] = '';
-                    appendEvent($room, $now, $peerId, true, [
-                        't' => 'closed',
-                        'reason' => '房主已关闭房间',
-                    ]);
+                    $room['takeover'] = false;
+                    $room['unifiedXpose'] = 0;
+                    if ($hadOthers) {
+                        appendEvent($room, $now, $peerId, true, [
+                            't' => 'closed',
+                            'reason' => '房主已关闭房间',
+                        ]);
+                    } else {
+                        $room['events'] = [];
+                        $room['__delete'] = true;
+                    }
                 } elseif (count($room['peers']) === 0) {
                     $room['verifier'] = '';
+                    $room['takeover'] = false;
+                    $room['unifiedXpose'] = 0;
                     $room['events'] = [];
+                    $room['__delete'] = true;
                 } else {
                     appendRosterEvent($room, $now);
                 }
@@ -230,14 +251,52 @@ function handleSend(string $dataDir, string $roomKey): void
                 appendRosterEvent($room, $now);
                 break;
 
+            case 'keymap':
+                $peer['keymap'] = cleanText($msg['keymap'] ?? '', MAX_VOICE);
+                appendRosterEvent($room, $now);
+                break;
+
+            case 'fp':
+                $peer['fp'] = cleanText($msg['fp'] ?? '', 32);
+                appendRosterEvent($room, $now);
+                break;
+
+            case 'takeover':
+                if (($room['hostId'] ?? '') === $peerId) {
+                    $room['takeover'] = (($msg['on'] ?? false) === true);
+                    appendRosterEvent($room, $now);
+                }
+                break;
+
+            case 'assign':
+                if (($room['hostId'] ?? '') === $peerId) {
+                    $targetId = cleanText($msg['targetId'] ?? '', 40);
+                    if ($targetId !== '' && isset($room['peers'][$targetId])) {
+                        if (array_key_exists('voice', $msg)) {
+                            $room['peers'][$targetId]['voice'] = cleanText($msg['voice'] ?? '', MAX_VOICE);
+                        }
+                        if (array_key_exists('keymap', $msg)) {
+                            $room['peers'][$targetId]['keymap'] = cleanText($msg['keymap'] ?? '', MAX_VOICE);
+                        }
+                        appendRosterEvent($room, $now);
+                    }
+                }
+                break;
+
             case 'xpose':
                 $unified = ($msg['xpose'] === null) ? 0 : clampSemitones($msg['xpose']);
                 $peer['xpose'] = $unified;
+                $room['unifiedXpose'] = $unified;
+                foreach ($room['peers'] as $pid => &$pItem) {
+                    $pItem['xpose'] = $unified;
+                }
+                unset($pItem);
                 appendEvent($room, $now, $peerId, true, [
                     't' => 'xpose',
                     'from' => $peerId,
                     'xpose' => $unified,
                 ]);
+                appendRosterEvent($room, $now);
                 break;
 
             case 'start':
@@ -440,6 +499,7 @@ function withRoomLock(string $dataDir, string $roomKey, bool $createIfMissing, c
         jsonError(500, '房间锁获取失败');
     }
 
+    $shouldDelete = false;
     try {
         $raw = stream_get_contents($fp);
         $room = decodeRoom($raw);
@@ -447,17 +507,24 @@ function withRoomLock(string $dataDir, string $roomKey, bool $createIfMissing, c
 
         $ret = $fn($room);
 
-        $after = json_encode($room, JSON_UNESCAPED_UNICODE);
-        if ($after !== $before) {
-            rewind($fp);
-            ftruncate($fp, 0);
-            fwrite($fp, GUARD_HEADER . $after);
-            fflush($fp);
+        if (!empty($room['__delete'])) {
+            $shouldDelete = true;
+        } else {
+            $after = json_encode($room, JSON_UNESCAPED_UNICODE);
+            if ($after !== $before) {
+                rewind($fp);
+                ftruncate($fp, 0);
+                fwrite($fp, GUARD_HEADER . $after);
+                fflush($fp);
+            }
         }
         return $ret;
     } finally {
         flock($fp, LOCK_UN);
         fclose($fp);
+        if ($shouldDelete) {
+            @unlink($file);
+        }
     }
 }
 
@@ -558,6 +625,9 @@ function appendRosterEvent(array &$room, int $nowMs): void
     appendEvent($room, $nowMs, '', false, [
         't' => 'roster',
         'peers' => publicPeers($room['peers']),
+        'takeover' => !empty($room['takeover']),
+        'hostId' => (string)($room['hostId'] ?? ''),
+        'xpose' => (int)($room['unifiedXpose'] ?? 0),
     ]);
 }
 
@@ -609,6 +679,8 @@ function publicPeers(array $peers): array
             'id' => (string)$p['id'],
             'name' => (string)$p['name'],
             'voice' => (string)$p['voice'],
+            'keymap' => (string)($p['keymap'] ?? ''),
+            'fp' => (string)($p['fp'] ?? ''),
             'xpose' => (int)$p['xpose'],
             'ready' => (bool)$p['ready'],
         ];
