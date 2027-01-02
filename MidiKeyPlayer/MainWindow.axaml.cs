@@ -2274,8 +2274,7 @@ public partial class MainWindow : Window
         if (!row.IsVoiceActive) return -1;
         if (_syncVoiceMask != null)
         {
-            var rows = ActiveRows();
-            int idx = rows.IndexOf(row);
+            int idx = _mixOrder.IndexOf(row);
             return idx >= 0 ? idx : -1;
         }
         if (row.IsMix)
@@ -2291,8 +2290,13 @@ public partial class MainWindow : Window
         bool mixing = _mixOrder.Any(r => r.IsMix);
         if (_syncVoiceMask != null)
         {
-            var rows = ActiveRows();
-            foreach (var row in _tracks) row.IsVoiceActive = rows.Contains(row);
+            var displaySet = _syncRoomVoices != null && _syncRoomVoices.Count > 0
+                ? new HashSet<int>(_syncRoomVoices)
+                : new HashSet<int>(_syncVoiceMask);
+            for (int i = 0; i < _mixOrder.Count; i++)
+                _mixOrder[i].IsVoiceActive = displaySet.Contains(i);
+            foreach (var row in _tracks)
+                if (!_mixOrder.Contains(row)) row.IsVoiceActive = false;
         }
         else
         {
@@ -2302,7 +2306,7 @@ public partial class MainWindow : Window
 
         ApplyVoiceBrushes();
 
-        Roll.SetVoiceColors(BuildVoiceMap(GetActiveRawNotes()));
+        Roll.SetVoiceColors(BuildVoiceMap(GetRollDisplayRawNotes()));
     }
 
     private ParsedMidi? _previewParsed;
@@ -2439,7 +2443,10 @@ public partial class MainWindow : Window
 
         var voices = new List<(int Rank, RawNote Note)>();
         for (int k = 0; k < rows.Count; k++)
-            foreach (var n in rows[k].Candidate.Notes) voices.Add((k, n));  
+        {
+            int rank = _syncVoiceMask != null ? Math.Max(0, _mixOrder.IndexOf(rows[k])) : k;
+            foreach (var n in rows[k].Candidate.Notes) voices.Add((rank, n));
+        }
         var merged = NoteMapper.MergeVoicesByPriority(voices);
 
         if (ChkTrimLead.IsChecked == true && !_scheduledRawTimeline)
@@ -2452,6 +2459,41 @@ public partial class MainWindow : Window
         else
         {
             _removedLeadSec = 0;
+        }
+        return merged;
+    }
+
+    private List<RawNote> GetRollDisplayRawNotes()
+    {
+        if (_editing || _syncRoomVoices == null || _syncRoomVoices.Count == 0)
+            return GetActiveRawNotes();
+
+        var voices = new List<(int Rank, RawNote Note)>();
+        foreach (int v in _syncRoomVoices)
+        {
+            if (v < 0 || v >= _mixOrder.Count) continue;
+            foreach (var n in _mixOrder[v].Candidate.Notes) voices.Add((v, n));
+        }
+        if (voices.Count == 0) return GetActiveRawNotes();
+        var merged = NoteMapper.MergeVoicesByPriority(voices);
+        if (_removedLeadSec > 0)
+        {
+            var shifted = new List<RawNote>(merged.Count);
+            foreach (var n in merged)
+            {
+                double st = Math.Max(0, n.Start - _removedLeadSec);
+                double en = Math.Max(st + 0.01, n.End - _removedLeadSec);
+                shifted.Add(new RawNote
+                {
+                    Pitch = n.Pitch,
+                    Start = st,
+                    End = en,
+                    Velocity = n.Velocity,
+                    Channel = n.Channel,
+                    Voice = n.Voice,
+                });
+            }
+            merged = shifted;
         }
         return merged;
     }
@@ -3749,7 +3791,8 @@ public partial class MainWindow : Window
         var warnColor = WarningBrush;
 
         var rows = ActiveRows();
-        if (rows.Count == 0 || _parsed == null)
+        bool hasRoomDisplay = _syncRoomVoices != null && _syncRoomVoices.Count > 0;
+        if ((rows.Count == 0 && !hasRoomDisplay) || _parsed == null)
         {
             LblMelody.Text = _parsed == null
                 ? "按 F6 或点 ▶ 播放"
@@ -3770,9 +3813,10 @@ public partial class MainWindow : Window
         }
 
         var raw = GetActiveRawNotes();
+        var rollRaw = GetRollDisplayRawNotes();
         var m = raw.Count == 0 ? new MappingResult() : MapAt(CurrentTranspose);
         _lastMapping = m;   
-        var voiceMap = BuildVoiceMap(raw);
+        var voiceMap = BuildVoiceMap(rollRaw);
         ApplyVoiceBrushes();
 
         _previewNotes = m.Notes;
@@ -3783,12 +3827,22 @@ public partial class MainWindow : Window
         var inRangePitches = NoteMapper.Playable(m.Notes)
                                     .Select(n => n.Pitch - rollTranspose)
                                     .Distinct().ToList();
+        if (_syncRoomVoices != null && _syncRoomVoices.Count > 0)
+        {
+            var pitchSet = new HashSet<int>(inRangePitches);
+            foreach (var n in rollRaw)
+            {
+                if (_syncVoiceMask == null || !_syncVoiceMask.Contains(n.Voice))
+                    pitchSet.Add(n.Pitch);
+            }
+            inRangePitches = pitchSet.ToList();
+        }
         if (pushToRoll)
         {
             Roll.SetTempo(_parsed.SecondsPerBeat, _parsed.BeatsPerBar);
             Roll.DefaultNoteSeconds = MedianNoteLength();
             Roll.SetVoiceColors(voiceMap);
-            Roll.SetNotes(raw, inRangePitches, totalSec * 1.02 + 0.3, preserveView: keepView);
+            Roll.SetNotes(rollRaw, inRangePitches, totalSec * 1.02 + 0.3, preserveView: keepView);
             Roll.SetTrimInfo(_removedLeadSec);
             Roll.SetPosition(_previewSeconds);
             OnRollViewChanged();
@@ -3812,11 +3866,15 @@ public partial class MainWindow : Window
             string order = string.Join(" > ", rows.Select(r => $"{r.MixRank}「{r.Name}」"));
             LblMelody.Text = $"合奏 {rows.Count} 个声部：冲突时编号小的优先";
         }
-        else
+        else if (rows.Count == 1)
         {
             var cand = rows[0].Candidate;
             LblMelody.Text = $"主旋律：轨道 {cand.TrackIndex + 1} / 声道 {cand.Channel + 1}「{cand.Name}」" +
                              $"（共 {cand.NoteCount} 音）";
+        }
+        else
+        {
+            LblMelody.Text = $"多人合奏预览：已显示房间内 {_syncRoomVoices?.Count ?? 0} 个已分配声部";
         }
 
         if (m.InRangeCount == 0)

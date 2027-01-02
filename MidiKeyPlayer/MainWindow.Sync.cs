@@ -38,28 +38,37 @@ public partial class MainWindow
 
     private List<int>? _syncVoiceMask;
 
+    private List<int>? _syncRoomVoices;
+
     private int? _syncTranspose;
 
     internal List<int>? SyncVoiceMask => _syncVoiceMask;
 
     internal bool SyncMaskActive => _syncVoiceMask != null;
 
-    internal void ApplySyncMaskForSettings(IReadOnlyList<int> voices, int transpose)
+    internal void ApplySyncMaskForSettings(IReadOnlyList<int> voices, int transpose, IReadOnlyList<int>? roomVoices = null)
     {
         var mask = voices.ToList();
+        var display = roomVoices != null && roomVoices.Count > 0
+            ? roomVoices.Distinct().OrderBy(v => v).ToList()
+            : null;
         bool changed = _syncVoiceMask == null
             || _syncTranspose != transpose
-            || !_syncVoiceMask.SequenceEqual(mask);
+            || !_syncVoiceMask.SequenceEqual(mask)
+            || (_syncRoomVoices == null) != (display == null)
+            || (_syncRoomVoices != null && display != null && !_syncRoomVoices.SequenceEqual(display));
         _syncVoiceMask = mask;
+        _syncRoomVoices = display;
         _syncTranspose = transpose;
         if (changed) RefreshVoiceRolesForSettings();
     }
 
     internal void ClearSyncMaskForSettings()
     {
-        CancelSyncLeadIn();   
-        if (_syncVoiceMask == null && _syncTranspose == null) return;
+        CancelSyncLeadIn();
+        if (_syncVoiceMask == null && _syncRoomVoices == null && _syncTranspose == null) return;
         _syncVoiceMask = null;
+        _syncRoomVoices = null;
         _syncTranspose = null;
         RefreshVoiceRolesForSettings();
     }

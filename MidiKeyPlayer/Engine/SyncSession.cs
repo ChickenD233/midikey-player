@@ -244,6 +244,11 @@ internal sealed class SyncSession : IDisposable
     {
         if (voice == _selfVoice) return;
         _selfVoice = voice;
+        lock (_peers)
+        {
+            var me = _peers.Find(p => p.Id == _peerId);
+            if (me != null) me.Voice = voice;
+        }
         _relay?.Send(new SyncMessage { T = SyncKind.Voice, Voice = voice });
     }
 
@@ -251,6 +256,11 @@ internal sealed class SyncSession : IDisposable
     {
         if (keymap == _selfKeymap) return;
         _selfKeymap = keymap;
+        lock (_peers)
+        {
+            var me = _peers.Find(p => p.Id == _peerId);
+            if (me != null) me.Keymap = keymap;
+        }
         _relay?.Send(new SyncMessage { T = SyncKind.Keymap, Keymap = keymap });
     }
 
@@ -258,6 +268,11 @@ internal sealed class SyncSession : IDisposable
     {
         if (fp == _selfFp) return;
         _selfFp = fp;
+        lock (_peers)
+        {
+            var me = _peers.Find(p => p.Id == _peerId);
+            if (me != null) me.Fp = fp;
+        }
         _relay?.Send(new SyncMessage { T = SyncKind.Fp, Fp = fp });
     }
 
@@ -276,6 +291,15 @@ internal sealed class SyncSession : IDisposable
         {
             if (voice != null) _selfVoice = voice;
             if (keymap != null) _selfKeymap = keymap;
+        }
+        lock (_peers)
+        {
+            var target = _peers.Find(p => p.Id == targetId);
+            if (target != null)
+            {
+                if (voice != null) target.Voice = voice;
+                if (keymap != null) target.Keymap = keymap;
+            }
         }
         _relay?.Send(new SyncMessage
         {

@@ -21,6 +21,7 @@ public partial class EnsembleWindow : Window
     private string _syncFingerprint = "";
     private string _savedLocalKeymap = "";
     private string _lastOptimalHint = "";
+    private string _lastPeerRenderKey = "";
     private bool _syncUiUpdating;
 
     public EnsembleWindow()
@@ -136,6 +137,7 @@ public partial class EnsembleWindow : Window
             }
         }
         _lastOptimalHint = "";
+        _lastPeerRenderKey = "";
     }
 
     internal void OnMainTrackChanged()
@@ -311,6 +313,15 @@ public partial class EnsembleWindow : Window
 
         var voiceOptions = canHostEdit ? BuildHostVoiceOptions() : new List<string>();
         int voiceCount = _mainWindow?.SyncVoiceCountForSettings() ?? 0;
+
+        var keySb = new System.Text.StringBuilder();
+        keySb.Append(canHostEdit).Append('|').Append(voiceCount).Append('|').Append(hostFp);
+        foreach (var p in peers)
+            keySb.Append(';').Append(p.Id).Append('|').Append(p.Name).Append('|').Append(p.Voice)
+                 .Append('|').Append(p.Keymap).Append('|').Append(p.Fp).Append('|').Append(p.Ready);
+        string renderKey = keySb.ToString();
+        if (renderKey == _lastPeerRenderKey) return;
+        _lastPeerRenderKey = renderKey;
 
         _syncUiUpdating = true;
         _syncPeerRows.Clear();
@@ -520,6 +531,9 @@ public partial class EnsembleWindow : Window
         if (CmbSyncKeymap?.SelectedItem is not string km || km.Length == 0) return;
         _mainWindow?.ApplySyncKeymapForSettings(km);
         _sync.SetSelfKeymap(km);
+        if (_sync.IsHost && _sync.HostTakeover)
+            _sync.HostAssignPeer(_sync.PeerId, null, km);
+        _lastPeerRenderKey = "";
         RefreshSyncUi();
     }
 
@@ -565,6 +579,8 @@ public partial class EnsembleWindow : Window
 
         session.HostAssignPeer(peerId, null, km);
         if (peerId == session.PeerId) _mainWindow?.ApplySyncKeymapForSettings(km);
+        _lastPeerRenderKey = "";
+        RefreshSyncUi();
     }
 
     private void PeerVoice_Changed(object? sender, SelectionChangedEventArgs e)
@@ -583,7 +599,9 @@ public partial class EnsembleWindow : Window
             voiceStr = idx.ToString();
 
         session.HostAssignPeer(peerId, voiceStr, null);
-        if (peerId == session.PeerId) PushMaskToMainWindow();
+        _lastPeerRenderKey = "";
+        PushMaskToMainWindow();
+        RefreshSyncUi();
     }
 
     private void SyncTranspose_Changed(object? sender, Avalonia.Controls.Primitives.RangeBaseValueChangedEventArgs e)
@@ -879,7 +897,13 @@ public partial class EnsembleWindow : Window
             _mainWindow?.ClearSyncMaskForSettings();
             return;
         }
-        _mainWindow?.ApplySyncMaskForSettings(ParseVoices(session.SelfVoice), session.SelfTranspose);
+        var selfVoices = ParseVoices(session.SelfVoice);
+        var roomSet = new HashSet<int>(selfVoices);
+        foreach (var p in session.SnapshotPeers())
+        {
+            foreach (int v in ParseVoices(p.Voice)) roomSet.Add(v);
+        }
+        _mainWindow?.ApplySyncMaskForSettings(selfVoices, session.SelfTranspose, roomSet.ToList());
     }
 
     internal void FillSyncPageForDev(string state = "idle")
